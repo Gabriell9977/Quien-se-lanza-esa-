@@ -1,0 +1,14 @@
+{
+  "name": "quien-se-lanza-esa",
+  "version": "1.0.0",
+  "description": "Juego multijugador en tiempo real '¿Quién es más probable que...?' versión venezolana",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}
