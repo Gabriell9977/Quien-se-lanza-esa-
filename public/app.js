@@ -7,6 +7,7 @@ const socket = io({
 
 const SESSION_STORAGE_KEY = 'qle_session_v1';
 const INTRO_SEEN_KEY = 'qle_vzla_intro_seen_v1';
+const TUTORIAL_SKIP_KEY = 'qle_tutorial_skip_v1';
 const SOUND_PREF_KEY = 'qle_sound_enabled_v1';
 const MUSIC_PREF_KEY = 'qle_music_enabled_v1';
 
@@ -106,6 +107,21 @@ const REGION_QUIPS = {
     suffix: ' · Modo Oriente'
   }
 };
+
+const TUTORIAL_STEPS = [
+  {
+    title: '1. ¿De qué se trata?',
+    body: 'En cada ronda aparece una pregunta criolla y todos eligen en secreto a quién del grupo le cae mejor el guante. También pueden meter cartas anónimas en la sala.'
+  },
+  {
+    title: '2. Votos y comodines',
+    body: 'Tienes 30 segundos para votar (si se acaba el tiempo, el servidor vota por ti). Usa ⚡ Doble rayada para sumar x2 o 🛡️ Escudo anti-raye para amortiguar un golpe.'
+  },
+  {
+    title: '3. Chisme, podio y tarjetas',
+    body: 'Al cerrar la ronda se revela quién votó por quién, se suman puntos al podio y puedes descargar una tarjeta PNG lista para Estados o Stories.'
+  }
+];
 
 const lastPhraseByContext = {};
 
@@ -344,6 +360,7 @@ const screens = {
 };
 
 const els = {
+  btnOpenTutorial: document.getElementById('btn-open-tutorial'),
   btnToggleMusic: document.getElementById('btn-toggle-music'),
   btnToggleSound: document.getElementById('btn-toggle-sound'),
   reactionLayer: document.getElementById('reaction-layer'),
@@ -978,11 +995,11 @@ function downloadShareCard(mode) {
   ctx.stroke();
 
   const room = state.room;
-  const roomCodeLabel = room?.code ? ` · SALA ${room.code}` : '';
 
+  // Encabezado sin código de sala para evitar colados
   ctx.fillStyle = '#f5b700';
   ctx.font = '800 30px "Bricolage Grotesque", sans-serif';
-  ctx.fillText(truncateToWidth(ctx, `¿QUIÉN SE LANZA ESA?${roomCodeLabel}`, contentW), contentX, cardY + 46);
+  ctx.fillText(truncateToWidth(ctx, '¿QUIÉN SE LANZA ESA?', contentW), contentX, cardY + 46);
 
   ctx.fillStyle = '#ffffff';
   const heading = mode === 'podium' ? 'PODIO DE LA NOCHE 🏆' : 'VEREDICTO DE LA MESA 🔥';
@@ -1151,11 +1168,12 @@ function downloadShareCard(mode) {
     }
   }
 
+  // Pie fijo dentro del recuadro
   ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
   ctx.fillRect(contentX, footerLineY, contentW, 2);
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '600 26px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('¿Quién se lanza esa? · Gabriel Marte', contentX, footerLineY + 24);
+  ctx.fillText('¿Quién se lanza esa? · Sandbox Agency', contentX, footerLineY + 24);
 
   const link = document.createElement('a');
   link.download = `quien-se-lanza-${mode}.png`;
@@ -1294,11 +1312,77 @@ socket.on('room:state', (room) => {
   else if (room.phase === 'podium') renderPodium(room);
 });
 
+// Mini tutorial opcional post-intro
+const tutorialModal = document.getElementById('tutorial-modal');
+const tutorialPromptView = document.getElementById('tutorial-prompt-view');
+const tutorialStepsView = document.getElementById('tutorial-steps-view');
+const tutorialStepContent = document.getElementById('tutorial-step-content');
+const tutorialDots = document.getElementById('tutorial-dots');
+const tutorialDontShow = document.getElementById('tutorial-dont-show');
+const btnOpenTutorialSteps = document.getElementById('btn-open-tutorial-steps');
+const btnSkipTutorial = document.getElementById('btn-skip-tutorial');
+const btnCloseTutorial = document.getElementById('btn-close-tutorial');
+const btnPrevTutorial = document.getElementById('btn-prev-tutorial');
+const btnNextTutorial = document.getElementById('btn-next-tutorial');
+
+let tutorialStepIndex = 0;
+
+function renderTutorialStep() {
+  const step = TUTORIAL_STEPS[tutorialStepIndex] || TUTORIAL_STEPS[0];
+  tutorialStepContent.innerHTML = `<h4>${step.title}</h4><p>${step.body}</p>`;
+  tutorialDots.innerHTML = TUTORIAL_STEPS.map((_, idx) => (
+    `<span class="tutorial-dot ${idx === tutorialStepIndex ? 'active' : ''}"></span>`
+  )).join('');
+  btnPrevTutorial.disabled = tutorialStepIndex === 0;
+  btnNextTutorial.textContent = tutorialStepIndex === TUTORIAL_STEPS.length - 1 ? '¡Listo!' : 'Siguiente →';
+}
+
+function openTutorialModal(startDirectlyInSteps = false) {
+  tutorialStepIndex = 0;
+  tutorialPromptView.classList.toggle('hidden', startDirectlyInSteps);
+  tutorialStepsView.classList.toggle('hidden', !startDirectlyInSteps);
+  if (startDirectlyInSteps) renderTutorialStep();
+  tutorialModal.classList.remove('hidden');
+}
+
+function closeTutorialModal() {
+  if (tutorialDontShow?.checked) {
+    try { localStorage.setItem(TUTORIAL_SKIP_KEY, '1'); } catch {}
+  }
+  tutorialModal.classList.add('hidden');
+}
+
+btnOpenTutorialSteps?.addEventListener('click', () => {
+  tutorialPromptView.classList.add('hidden');
+  tutorialStepsView.classList.remove('hidden');
+  renderTutorialStep();
+});
+btnSkipTutorial?.addEventListener('click', closeTutorialModal);
+btnCloseTutorial?.addEventListener('click', closeTutorialModal);
+els.btnOpenTutorial?.addEventListener('click', () => openTutorialModal(true));
+
+btnPrevTutorial?.addEventListener('click', () => {
+  if (tutorialStepIndex > 0) {
+    tutorialStepIndex -= 1;
+    renderTutorialStep();
+  }
+});
+
+btnNextTutorial?.addEventListener('click', () => {
+  if (tutorialStepIndex < TUTORIAL_STEPS.length - 1) {
+    tutorialStepIndex += 1;
+    renderTutorialStep();
+  } else {
+    closeTutorialModal();
+  }
+});
+
+// Legal & Cookies
 const LEGAL_DOCS = {
   terms: {
     title: 'Términos y Condiciones',
     sections: [
-      { heading: '1. Titularidad', body: '¿Quién se lanza esa? es una aplicación web recreativa desarrollada por Gabriel Marte.' },
+      { heading: '1. Titularidad', body: '¿Quién se lanza esa? es una aplicación web recreativa desarrollada para Sandbox Agency.' },
       { heading: '2. Edad recomendada', body: 'Las categorías Rumba y Sin Filtro se recomiendan para mayores de 18 años.' }
     ]
   },
@@ -1342,6 +1426,7 @@ btnCookieAccept?.addEventListener('click', () => {
   cookieBanner?.classList.add('hidden');
 });
 
+// Intro / Splash Criollo (1 vez por pestaña) -> luego ofrece el mini tutorial
 const vzlaIntro = document.getElementById('vzla-intro');
 const introQuip = document.getElementById('intro-quip');
 const introMeterFill = document.getElementById('intro-meter-fill');
@@ -1357,6 +1442,12 @@ const INTRO_QUIPS = [
 let introDismissed = false;
 let introTimers = [];
 
+function maybeOfferTutorialAfterIntro() {
+  let skip = false;
+  try { skip = localStorage.getItem(TUTORIAL_SKIP_KEY) === '1'; } catch {}
+  if (!skip) openTutorialModal(false);
+}
+
 function dismissVzlaIntro() {
   if (introDismissed || !vzlaIntro) return;
   introDismissed = true;
@@ -1364,15 +1455,22 @@ function dismissVzlaIntro() {
   introTimers.forEach((id) => clearTimeout(id));
   introTimers = [];
   vzlaIntro.classList.add('is-leaving');
-  setTimeout(() => vzlaIntro.remove(), 500);
+  setTimeout(() => {
+    vzlaIntro.remove();
+    maybeOfferTutorialAfterIntro();
+  }, 500);
 }
 
 function runVzlaIntro() {
-  if (!vzlaIntro) return;
+  if (!vzlaIntro) {
+    maybeOfferTutorialAfterIntro();
+    return;
+  }
   let seen = false;
   try { seen = sessionStorage.getItem(INTRO_SEEN_KEY) === '1'; } catch {}
   if (seen || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-    dismissVzlaIntro();
+    vzlaIntro.remove();
+    maybeOfferTutorialAfterIntro();
     return;
   }
   requestAnimationFrame(() => { if (introMeterFill) introMeterFill.style.width = '35%'; });
