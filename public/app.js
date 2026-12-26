@@ -111,15 +111,15 @@ const REGION_QUIPS = {
 const TUTORIAL_STEPS = [
   {
     title: '1. ¿De qué se trata?',
-    body: 'En cada ronda aparece una pregunta criolla y todos eligen en secreto a quién del grupo le cae mejor el guante. También pueden meter cartas anónimas en la sala.'
+    body: 'En cada ronda aparece una carta criolla y todos votan en secreto por quién encaja mejor. También pueden meter cartas anónimas en la sala.'
   },
   {
     title: '2. Votos y comodines',
-    body: 'Tienes 30 segundos para votar (si se acaba el tiempo, el servidor vota por ti). Usa ⚡ Doble rayada para sumar x2 o 🛡️ Escudo anti-raye para amortiguar un golpe.'
+    body: 'Tienes 30 segundos para votar (si se acaba el tiempo, el servidor vota por ti). Usa ⚡ x2 para duplicar tu voto o 🛡️ Escudo para amortiguar si te rayan.'
   },
   {
     title: '3. Chisme, podio y tarjetas',
-    body: 'Al cerrar la ronda se revela quién votó por quién, se suman puntos al podio y puedes descargar una tarjeta PNG lista para Estados o Stories.'
+    body: 'Al cerrar la ronda se revela quién señaló a quién, se suman puntos al podio y puedes descargar una tarjeta PNG lista para Estados o Stories.'
   }
 ];
 
@@ -851,7 +851,7 @@ function renderResults(room) {
 
   const host = isHost();
   const isLast = room.currentRound >= room.totalRounds;
-  els.btnNextRound.textContent = isLast ? '🏆 Ver podio final' : 'Siguiente pregunta ➡️';
+  els.btnNextRound.textContent = isLast ? '🏆 Ver podio final' : 'Siguiente carta ➡️';
   els.resultsHostControls.classList.toggle('hidden', !host);
   els.resultsGuestWait.classList.toggle('hidden', host);
 }
@@ -996,7 +996,7 @@ function downloadShareCard(mode) {
 
   const room = state.room;
 
-  // Encabezado sin código de sala para evitar colados
+  // Sin código de sala para evitar colados
   ctx.fillStyle = '#f5b700';
   ctx.font = '800 30px "Bricolage Grotesque", sans-serif';
   ctx.fillText(truncateToWidth(ctx, '¿QUIÉN SE LANZA ESA?', contentW), contentX, cardY + 46);
@@ -1168,7 +1168,6 @@ function downloadShareCard(mode) {
     }
   }
 
-  // Pie fijo dentro del recuadro
   ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
   ctx.fillRect(contentX, footerLineY, contentW, 2);
   ctx.fillStyle = '#cbd5e1';
@@ -1359,6 +1358,7 @@ btnOpenTutorialSteps?.addEventListener('click', () => {
 });
 btnSkipTutorial?.addEventListener('click', closeTutorialModal);
 btnCloseTutorial?.addEventListener('click', closeTutorialModal);
+tutorialModal?.addEventListener('click', (e) => { if (e.target === tutorialModal) closeTutorialModal(); });
 els.btnOpenTutorial?.addEventListener('click', () => openTutorialModal(true));
 
 btnPrevTutorial?.addEventListener('click', () => {
@@ -1426,7 +1426,6 @@ btnCookieAccept?.addEventListener('click', () => {
   cookieBanner?.classList.add('hidden');
 });
 
-// Intro / Splash Criollo (1 vez por pestaña) -> luego ofrece el mini tutorial
 const vzlaIntro = document.getElementById('vzla-intro');
 const introQuip = document.getElementById('intro-quip');
 const introMeterFill = document.getElementById('intro-meter-fill');

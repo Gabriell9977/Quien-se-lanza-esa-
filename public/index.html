@@ -3,287 +3,375 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>¿Quién se lanza esa? · Juego Criollo en Tiempo Real</title>
+  <title>¿Quién se lanza esa? — Juego Criollo Multijugador</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div id="vzla-intro" class="vzla-intro" role="dialog" aria-modal="true" aria-label="Bienvenida a ¿Quién se lanza esa?">
-    <div class="intro-aurora" aria-hidden="true"></div>
-    <div class="intro-card">
-      <div class="intro-flag" aria-hidden="true">
-        <span class="stripe yellow"></span>
-        <span class="stripe blue"></span>
-        <span class="stripe red"></span>
-        <span class="stars">✦✦✦✦✦✦✦</span>
+  <!-- INTRO / SPLASH CRIOLLO -->
+  <div id="vzla-intro" class="vzla-intro" role="dialog" aria-modal="true" aria-label="Bienvenida criolla">
+    <button id="btn-skip-intro" type="button" class="intro-skip">Saltar →</button>
+
+    <div class="intro-stage">
+      <div class="intro-banner-top">¡EPA, MI PANA! · EDICIÓN CRIOLLA</div>
+
+      <div class="intro-scene" aria-hidden="true">
+        <div class="intro-road"></div>
+        <div class="intro-arepa">🫓</div>
+        <div class="intro-tequeno t1">🥖</div>
+        <div class="intro-tequeno t2">🥟</div>
+
+        <div class="intro-moto">
+          <div class="moto-exhaust">
+            <span class="moto-smoke s1">💨</span>
+            <span class="moto-smoke s2">☁️</span>
+            <span class="moto-smoke s3">💨</span>
+          </div>
+
+          <div class="moto-rider">
+            <span class="moto-chiguire">🦫</span>
+          </div>
+
+          <span class="moto-bike">🏍️</span>
+        </div>
+
+        <div class="intro-callout c1">¡DE PINGA!</div>
+        <div class="intro-callout c2">¡NOJODA!</div>
+        <div class="intro-callout c3">¡PAGO MÓVIL!</div>
       </div>
-      <p class="intro-kicker">Edición Venezuela · Multijugador en vivo</p>
-      <h1 class="intro-title">¿QUIÉN SE LANZA ESA?</h1>
+
+      <h2 class="intro-title">¿Quién se lanza esa?</h2>
       <p id="intro-quip" class="intro-quip">Calentando el budare y armando el chisme…</p>
-      <div class="intro-meter"><div id="intro-meter-fill" class="intro-meter-fill"></div></div>
-      <button id="btn-skip-intro" type="button" class="btn btn-ghost btn-sm intro-skip">Saltar intro →</button>
+
+      <div class="intro-meter">
+        <div id="intro-meter-fill" class="intro-meter-fill"></div>
+      </div>
     </div>
   </div>
 
+  <!-- MINI TUTORIAL OPCIONAL POST-INTRO -->
   <div id="tutorial-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
     <div class="modal-card tutorial-card">
-      <div class="modal-head">
-        <h3 id="tutorial-title">¿De qué va ¿Quién se lanza esa?</h3>
-        <button id="btn-close-tutorial" type="button" class="btn btn-ghost btn-sm">✕</button>
+      <div class="modal-header">
+        <h2 id="tutorial-title">¿De qué va ¿Quién se lanza esa?</h2>
+        <button id="btn-close-tutorial" type="button" class="icon-close" aria-label="Cerrar">✕</button>
       </div>
-      <div id="tutorial-prompt-view">
-        <p class="muted">
-          Es un juego social para mesas y grupos de panas: sale una pregunta incómoda o graciosa y todos votan en secreto por quién encaja más. ¿Quieres ver el mini tutorial rápido?
-        </p>
-        <div class="tutorial-actions">
-          <button id="btn-open-tutorial-steps" type="button" class="btn btn-primary">Ver tutorial</button>
-          <button id="btn-skip-tutorial" type="button" class="btn btn-secondary">No, ir directo</button>
+      <div class="modal-body">
+        <div id="tutorial-prompt-view">
+          <p>
+            Juego social en vivo para mesas y panas: sale una carta, todos señalan en secreto al culpable y al final se arma el chisme. ¿Quieres ver el mini tutorial rápido?
+          </p>
+          <div class="tutorial-actions">
+            <button id="btn-open-tutorial-steps" type="button" class="btn btn-primary btn-sm">Ver tutorial</button>
+            <button id="btn-skip-tutorial" type="button" class="btn btn-outline btn-sm">No, ir directo</button>
+          </div>
         </div>
-      </div>
-      <div id="tutorial-steps-view" class="hidden">
-        <div id="tutorial-step-content" class="tutorial-step-box"></div>
-        <div class="tutorial-dots" id="tutorial-dots"></div>
-        <label class="tutorial-check">
-          <input id="tutorial-dont-show" type="checkbox" />
-          <span>No volver a preguntar al iniciar</span>
-        </label>
-        <div class="tutorial-actions">
-          <button id="btn-prev-tutorial" type="button" class="btn btn-ghost btn-sm">← Atrás</button>
-          <button id="btn-next-tutorial" type="button" class="btn btn-primary btn-sm">Siguiente →</button>
+
+        <div id="tutorial-steps-view" class="hidden">
+          <div id="tutorial-step-content" class="tutorial-step-box"></div>
+          <div id="tutorial-dots" class="tutorial-dots"></div>
+          <label class="tutorial-check">
+            <input id="tutorial-dont-show" type="checkbox" />
+            <span>No volver a preguntar al iniciar</span>
+          </label>
+          <div class="tutorial-actions">
+            <button id="btn-prev-tutorial" type="button" class="btn btn-outline btn-sm">← Atrás</button>
+            <button id="btn-next-tutorial" type="button" class="btn btn-primary btn-sm">Siguiente →</button>
+          </div>
         </div>
       </div>
     </div>
   </div>
 
-  <div class="bg-orb orb-1"></div>
-  <div class="bg-orb orb-2"></div>
-  <div class="bg-orb orb-3"></div>
+  <!-- CONTENEDOR DE REACCIONES FLOTANTES -->
   <div id="reaction-layer" class="reaction-layer" aria-hidden="true"></div>
 
-  <div class="app-shell">
+  <div class="vzla-backdrop" aria-hidden="true">
+    <span class="wash wash-yellow"></span>
+    <span class="wash wash-blue"></span>
+    <span class="wash wash-red"></span>
+    <span class="wash wash-green"></span>
+    <div class="vzla-stars">
+      <span class="star s1"></span>
+      <span class="star s2"></span>
+      <span class="star s3"></span>
+      <span class="star s4"></span>
+      <span class="star s5"></span>
+      <span class="star s6"></span>
+      <span class="star s7"></span>
+      <span class="star s8"></span>
+    </div>
+  </div>
+
+  <main class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <span class="brand-badge">VE</span>
-        <div>
-          <span class="brand-name">¿Quién se lanza esa?</span>
-          <span class="brand-sub">Mesa en vivo</span>
-        </div>
+        <span class="stamp-tag">HECHO PA' LA RUMBA · VE</span>
+        <h1>¿Quién se lanza esa?</h1>
       </div>
       <div class="topbar-right">
-        <button id="btn-open-tutorial" type="button" class="btn btn-ghost btn-sm" title="Cómo se juega">❓ Guía</button>
-        <button id="btn-toggle-music" type="button" class="btn btn-ghost btn-sm" title="Música criolla de fondo" aria-pressed="false">🎵</button>
-        <button id="btn-toggle-sound" type="button" class="btn btn-ghost btn-sm" title="Efectos de sonido" aria-pressed="true">🔊</button>
+        <button id="btn-open-tutorial" type="button" class="btn-icon" title="Cómo se juega" aria-label="Cómo se juega">
+          ❓
+        </button>
+        <button id="btn-toggle-music" type="button" class="btn-icon" title="Música criolla de fondo" aria-pressed="false">
+          🔇
+        </button>
+        <button id="btn-toggle-sound" type="button" class="btn-icon" title="Activar o silenciar efectos de sonido" aria-pressed="true">
+          🔊
+        </button>
         <div id="topbar-actions" class="topbar-actions hidden">
-          <span id="room-pill-code" class="room-pill">----</span>
-          <button id="btn-leave-room" type="button" class="btn btn-ghost btn-sm">Salir</button>
+          <div id="room-pill" class="room-pill">
+            <span class="dot"></span>
+            <span id="room-pill-code"></span>
+          </div>
+          <button id="btn-leave-room" type="button" class="btn-leave" title="Salir de la sala">
+            ← Salir
+          </button>
         </div>
       </div>
     </header>
 
-    <div class="reaction-dock" aria-label="Reacciones en vivo">
-      <button type="button" class="react-btn" data-react="😂" title="Reírse">😂</button>
-      <button type="button" class="react-btn" data-react="🚩" title="Bandera roja">🚩</button>
-      <button type="button" class="react-btn" data-react="💀" title="Me morí">💀</button>
-      <button type="button" class="react-btn" data-react="🍻" title="Salud">🍻</button>
-      <button type="button" class="react-btn" data-react="🔥" title="Candela">🔥</button>
-    </div>
+    <div id="toast" class="toast hidden" role="status"></div>
 
-    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+    <!-- SCREEN 1: HOME -->
+    <section id="screen-home" class="screen active">
+      <div class="card hero-card">
+        <div class="card-ribbon">EDICIÓN EN VIVO · SALAS PRIVADAS</div>
+        <p class="subtitle">Arma una sala en segundos, manda el link por WhatsApp y descubran quién es el más rayado del grupo.</p>
 
-    <main class="screens">
-      <section id="screen-home" class="screen active">
-        <div class="hero">
-          <div class="vzla-ribbon"><span></span><span></span><span></span></div>
-          <p class="eyebrow">Edición Venezuela · Tiempo real</p>
-          <h1>¿Quién se lanza esa?</h1>
-          <p class="lead">
-            Sale una carta, todos señalan al culpable en secreto y al final se arma el juicio con comodines, chisme y podio.
-          </p>
+        <div class="form-group">
+          <label for="player-name">1. ¿Cómo te dicen? <span class="hint-inline">(opcional: entra como invitado)</span></label>
+          <input id="player-name" type="text" maxlength="18" placeholder="Ej: El Gocho, La Flaca, Chamo..." autocomplete="off" />
         </div>
 
-        <div class="card form-card">
-          <label class="field-label" for="player-name">¿Cómo te dicen en el grupo?</label>
-          <input id="player-name" type="text" maxlength="18" placeholder="Ej. Alejandro, Valen, El Gocho..." autocomplete="off" />
-
-          <label class="field-label">Elige tu ficha criolla</label>
+        <div class="form-group">
+          <label>2. Escoge tu ficha</label>
           <div id="avatar-picker" class="avatar-grid"></div>
+        </div>
 
-          <label class="field-label">Sabor regional (chistes y reacciones)</label>
-          <div id="region-selector" class="pill-row">
+        <div class="actions-stack">
+          <button id="btn-create-room" class="btn btn-primary btn-lg">
+            🔥 Crear sala nueva
+          </button>
+
+          <div class="divider"><span>o métete con un código</span></div>
+
+          <div class="join-row">
+            <input id="room-code-input" type="text" maxlength="15" placeholder="AREPA-42" autocomplete="off" />
+            <button id="btn-join-room" class="btn btn-secondary">Entrar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 2: LOBBY -->
+    <section id="screen-lobby" class="screen">
+      <div class="card">
+        <div class="lobby-header">
+          <div>
+            <span class="muted-label">Código de tu mesa</span>
+            <div id="lobby-code" class="code-display">AREPA-42</div>
+          </div>
+          <button id="btn-copy-link" class="btn btn-outline btn-sm">📋 Copiar link</button>
+        </div>
+
+        <div class="section-block">
+          <div class="section-title-row">
+            <h3>Panas sentados (<span id="lobby-player-count">0</span>)</h3>
+            <span class="hint-text">Mínimo 2 pa' jugar</span>
+          </div>
+          <div id="lobby-players" class="players-grid"></div>
+        </div>
+
+        <div class="section-block">
+          <h3>Toque regional</h3>
+          <div id="region-selector" class="region-pills">
             <button type="button" class="pill-btn active" data-region="general">🇻🇪 General</button>
             <button type="button" class="pill-btn" data-region="ccs">🏙️ Caracas</button>
-            <button type="button" class="pill-btn" data-region="mcbo">🌉 Maracaibo</button>
+            <button type="button" class="pill-btn" data-region="mcbo">☀️ Maracaibo</button>
             <button type="button" class="pill-btn" data-region="andes">🏔️ Andes</button>
-            <button type="button" class="pill-btn" data-region="oriente">🏝️ Oriente</button>
-          </div>
-
-          <div class="home-actions">
-            <button id="btn-create-room" type="button" class="btn btn-primary btn-lg">Crear sala nueva</button>
-
-            <div class="join-divider"><span>o entra con código</span></div>
-
-            <div class="join-row">
-              <input id="room-code-input" type="text" maxlength="10" placeholder="AREPA-42" autocomplete="off" />
-              <button id="btn-join-room" type="button" class="btn btn-secondary btn-lg">Unirme</button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section id="screen-lobby" class="screen">
-        <div class="card lobby-header-card">
-          <div class="lobby-code-wrap">
-            <span class="muted-label">Código de sala</span>
-            <div class="code-copy-row">
-              <strong id="lobby-code" class="lobby-code">----</strong>
-              <button id="btn-copy-link" type="button" class="btn btn-secondary btn-sm">Copiar link</button>
-            </div>
-          </div>
-          <div class="players-count-pill">
-            <span id="lobby-player-count">0</span> conectados
+            <button type="button" class="pill-btn" data-region="oriente">🌊 Oriente</button>
           </div>
         </div>
 
-        <div class="card">
-          <h2 class="section-title">Jugadores en la mesa</h2>
-          <div id="lobby-players" class="players-list"></div>
-        </div>
-
-        <div class="card">
-          <h2 class="section-title">Configuración de la partida</h2>
-
-          <label class="field-label">Categoría</label>
+        <div class="section-block">
+          <h3>Escoge el mazo</h3>
           <div id="category-selector" class="category-grid"></div>
+        </div>
 
-          <label class="field-label">Cantidad de rondas</label>
-          <div id="rounds-selector" class="pill-row">
-            <button type="button" class="pill-btn" data-rounds="5">5 rondas</button>
-            <button type="button" class="pill-btn active" data-rounds="10">10 rondas</button>
-            <button type="button" class="pill-btn" data-rounds="15">15 rondas</button>
-            <button type="button" class="pill-btn" data-rounds="20">20 rondas</button>
+        <div class="section-block">
+          <h3>Cantidad de cartas</h3>
+          <div id="rounds-selector" class="rounds-pills">
+            <button class="pill-btn" data-rounds="5">5</button>
+            <button class="pill-btn active" data-rounds="10">10</button>
+            <button class="pill-btn" data-rounds="15">15</button>
+            <button class="pill-btn" data-rounds="20">20</button>
           </div>
+        </div>
 
-          <label class="field-label" for="custom-card-input">Añadir carta anónima al mazo</label>
+        <div class="section-block">
+          <div class="section-title-row">
+            <h3>Meter carta anónima</h3>
+            <span class="hint-text"><span id="custom-cards-count">0</span> en el mazo</span>
+          </div>
           <div class="join-row">
-            <input id="custom-card-input" type="text" maxlength="110" placeholder="Ej. ¿Quién se queda dormido primero en el viaje?" autocomplete="off" />
-            <button id="btn-add-custom-card" type="button" class="btn btn-secondary btn-sm">+ Carta</button>
+            <input id="custom-card-input" type="text" maxlength="110" placeholder="Ej: ¿Quién llega tarde hasta a su propio funeral?" autocomplete="off" />
+            <button id="btn-add-custom-card" type="button" class="btn btn-outline btn-sm">+ Añadir</button>
           </div>
-          <p class="muted small-note">Cartas anónimas en esta sala: <strong id="custom-cards-count">0</strong></p>
         </div>
 
-        <div id="lobby-host-controls" class="sticky-cta hidden">
-          <button id="btn-start-game" type="button" class="btn btn-primary btn-lg btn-block" disabled>
-            ¡Arrancar partida!
-          </button>
-          <p class="hint-text">Mínimo 2 jugadores conectados para empezar.</p>
+        <div id="lobby-host-controls" class="actions-stack hidden">
+          <button id="btn-start-game" class="btn btn-primary btn-lg">🚀 ¡Reparte las cartas!</button>
         </div>
-
         <div id="lobby-guest-wait" class="wait-banner hidden">
-          Esperando a que el anfitrión le dé a <strong>¡Arrancar partida!</strong>...
+          Esperando a que el anfitrión reparta las cartas... ⏳
         </div>
-      </section>
+      </div>
+    </section>
 
-      <section id="screen-voting" class="screen">
-        <div class="voting-meta">
-          <span id="voting-round-badge" class="badge">Ronda 1 de 10</span>
-          <span id="voting-category-badge" class="badge badge-accent">🎲 General</span>
+    <!-- SCREEN 3: VOTING -->
+    <section id="screen-voting" class="screen">
+      <div class="card playing-card">
+        <div class="card-corner top-left">★</div>
+        <div class="round-meta">
+          <span id="voting-round-badge" class="badge">Carta 1 de 10</span>
+          <span id="voting-category-badge" class="badge badge-accent">🤙 Panas</span>
           <span id="voting-timer-badge" class="badge badge-timer">⏱️ 30s</span>
         </div>
 
-        <div class="card question-card">
-          <p id="voting-question-text" class="question-text">Cargando pregunta...</p>
-          <div class="progress-wrap">
-            <div class="progress-bar"><div id="vote-progress-fill" class="progress-fill"></div></div>
-            <span id="vote-progress-label" class="muted-label">0 de 0 panas ya votaron</span>
+        <h2 id="voting-question-text" class="question-text">¿Quién es más probable que...?</h2>
+
+        <div class="vote-progress">
+          <div class="progress-track">
+            <div id="vote-progress-fill" class="progress-fill" style="width: 0%"></div>
+          </div>
+          <span id="vote-progress-label" class="muted-label">0 de 0 panas han votado</span>
+        </div>
+        <div class="card-corner bottom-right">★</div>
+      </div>
+
+      <div class="card">
+        <div class="section-title-row">
+          <h3 id="voting-prompt-title" class="section-heading">Señala al culpable</h3>
+          <div class="powerups-row">
+            <button id="btn-power-double" type="button" class="power-btn" title="Tu voto vale x2 (1 por partida)">⚡ x2</button>
+            <button id="btn-power-shield" type="button" class="power-btn" title="Resta 1 punto si te rayan (1 por partida)">🛡️ Escudo</button>
           </div>
         </div>
 
-        <div class="powerups-bar">
-          <button id="btn-power-double" type="button" class="power-btn">⚡ Doble rayada (x2)</button>
-          <button id="btn-power-shield" type="button" class="power-btn">🛡️ Escudo anti-raye</button>
+        <div id="voting-players" class="vote-list"></div>
+
+        <div class="reactions-bar" aria-label="Reacciones rápidas">
+          <button type="button" class="react-btn" data-react="😂">😂</button>
+          <button type="button" class="react-btn" data-react="🚩">🚩</button>
+          <button type="button" class="react-btn" data-react="💀">💀</button>
+          <button type="button" class="react-btn" data-react="🍻">🍻</button>
+          <button type="button" class="react-btn" data-react="🔥">🔥</button>
         </div>
 
-        <h2 id="voting-prompt-title" class="section-title">¿Por quién votas?</h2>
-        <div id="voting-players" class="voting-grid"></div>
-
-        <div id="voting-host-controls" class="host-inline-actions hidden">
-          <button id="btn-force-reveal" type="button" class="btn btn-ghost btn-sm">Revelar ahora (anfitrión)</button>
+        <div id="voting-host-controls" class="actions-stack hidden" style="margin-top: 16px;">
+          <button id="btn-force-reveal" class="btn btn-outline btn-sm">⏱️ Cerrar votación ya</button>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <section id="screen-results" class="screen">
-        <div class="card results-hero">
-          <div id="results-winner-box"></div>
-          <p id="results-question-recap" class="recap-text"></p>
+    <!-- SCREEN 4: RESULTS -->
+    <section id="screen-results" class="screen">
+      <div class="card results-hero">
+        <span class="badge">Veredicto de la mesa</span>
+        <div id="results-winner-box" class="winner-box"></div>
+        <p id="results-question-recap" class="recap-text"></p>
+        <div class="reactions-bar" aria-label="Reacciones al veredicto">
+          <button type="button" class="react-btn" data-react="😂">😂</button>
+          <button type="button" class="react-btn" data-react="🚩">🚩</button>
+          <button type="button" class="react-btn" data-react="💀">💀</button>
+          <button type="button" class="react-btn" data-react="🍻">🍻</button>
+          <button type="button" class="react-btn" data-react="🔥">🔥</button>
         </div>
+      </div>
 
-        <div class="card">
-          <h2 class="section-title">Marcador de la ronda</h2>
-          <div id="results-bars" class="bars-list"></div>
-        </div>
+      <div class="card">
+        <h3>Así quedaron los votos</h3>
+        <div id="results-bars" class="results-bars"></div>
+      </div>
 
-        <div class="card">
-          <h2 class="section-title">El chisme completo (quién votó por quién)</h2>
-          <div id="results-chisme" class="chisme-list"></div>
-        </div>
+      <div class="card">
+        <h3>👀 El chisme (quién señaló a quién)</h3>
+        <div id="results-chisme" class="chisme-list"></div>
+      </div>
 
-        <div class="share-row">
-          <button id="btn-share-round-card" type="button" class="btn btn-secondary btn-block">📸 Descargar tarjeta para Estado / Story</button>
-        </div>
+      <div class="actions-stack">
+        <button id="btn-share-round-card" type="button" class="btn btn-secondary">
+          📸 Descargar tarjeta para WhatsApp / Stories
+        </button>
+      </div>
 
-        <div id="results-host-controls" class="sticky-cta hidden">
-          <button id="btn-next-round" type="button" class="btn btn-primary btn-lg btn-block">Siguiente pregunta ➡️</button>
-        </div>
-        <div id="results-guest-wait" class="wait-banner hidden">Esperando a que el anfitrión pase a la siguiente...</div>
-      </section>
+      <div id="results-host-controls" class="actions-stack hidden">
+        <button id="btn-next-round" class="btn btn-primary btn-lg">Siguiente carta ➡️</button>
+      </div>
+      <div id="results-guest-wait" class="wait-banner hidden">
+        Esperando al anfitrión para sacar la otra carta... ⏳
+      </div>
+    </section>
 
-      <section id="screen-podium" class="screen">
-        <div class="card podium-hero">
-          <p class="eyebrow">Fin de la partida</p>
-          <h2>Podio final</h2>
-          <div id="podium-badges" class="awards-row"></div>
-        </div>
+    <!-- SCREEN 5: PODIUM -->
+    <section id="screen-podium" class="screen">
+      <div class="card podium-card">
+        <span class="badge badge-accent">🏆 FIN DE LA PARTIDA</span>
+        <h2>Los más rayados de la noche</h2>
+        <div id="podium-badges" class="podium-badges"></div>
+        <div id="podium-list" class="podium-list"></div>
+      </div>
 
-        <div class="card">
-          <div id="podium-list" class="podium-list"></div>
-        </div>
+      <div class="actions-stack">
+        <button id="btn-share-podium-card" type="button" class="btn btn-secondary">
+          📸 Descargar podio para WhatsApp / Stories
+        </button>
+      </div>
 
-        <div class="share-row">
-          <button id="btn-share-podium-card" type="button" class="btn btn-secondary btn-block">🏆 Descargar tarjeta del podio</button>
-        </div>
-
-        <div id="podium-host-controls" class="sticky-cta hidden">
-          <button id="btn-play-again" type="button" class="btn btn-primary btn-lg btn-block">Jugar otra vez 🔁</button>
-        </div>
-        <div id="podium-guest-wait" class="wait-banner hidden">Esperando si el anfitrión arma otra ronda...</div>
-      </section>
-    </main>
+      <div id="podium-host-controls" class="actions-stack hidden">
+        <button id="btn-play-again" class="btn btn-primary btn-lg">🔄 Echar otra partida</button>
+      </div>
+      <div id="podium-guest-wait" class="wait-banner hidden">
+        Esperando a ver si el anfitrión arma otra ronda... 🍻
+      </div>
+    </section>
 
     <footer class="legal-footer">
-      <span>¿Quién se lanza esa? · Sandbox Agency</span>
-      <div class="legal-links">
-        <button type="button" class="legal-link" data-legal="terms">Términos</button>
-        <button type="button" class="legal-link" data-legal="privacy">Privacidad</button>
-        <button type="button" class="legal-link" data-legal="cookies">Cookies</button>
-      </div>
+      <p class="footer-note">© 2026 <strong>Sandbox Agency</strong> · Desarrollado por <strong>Gabriel Marte</strong></p>
+      <p class="footer-note">Juego social recreativo. Para categorías <em>Rumba</em> y <em>Sin Filtro</em> se recomienda +18.</p>
+      <nav class="legal-links" aria-label="Información legal">
+        <button type="button" class="link-btn" data-legal="terms">Términos y Condiciones</button>
+        <span>·</span>
+        <button type="button" class="link-btn" data-legal="privacy">Política de Privacidad</button>
+        <span>·</span>
+        <button type="button" class="link-btn" data-legal="cookies">Cookies</button>
+      </nav>
     </footer>
-  </div>
+  </main>
 
+  <!-- COOKIE / STORAGE BANNER -->
+  <aside id="cookie-banner" class="cookie-banner hidden" role="dialog" aria-label="Aviso de cookies y privacidad">
+    <p>
+      Este sitio web usa cookies técnicas y almacenamiento esencial para mantener tu sesión de sala y recordar tu preferencia de privacidad. Sin publicidad ni rastreo comercial.
+      <button type="button" class="inline-legal-link" data-legal="cookies">Ver detalles</button>
+    </p>
+    <div class="cookie-actions">
+      <button id="btn-cookie-accept" class="btn btn-primary btn-sm">Entendido</button>
+    </div>
+  </aside>
+
+  <!-- LEGAL MODAL -->
   <div id="legal-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="legal-modal-title">
     <div class="modal-card">
-      <div class="modal-head">
-        <h3 id="legal-modal-title">Información legal</h3>
-        <button id="btn-close-legal" type="button" class="btn btn-ghost btn-sm">✕</button>
+      <div class="modal-header">
+        <h2 id="legal-modal-title">Documento Legal</h2>
+        <button id="btn-close-legal" class="icon-close" aria-label="Cerrar">✕</button>
       </div>
       <div id="legal-modal-body" class="modal-body"></div>
     </div>
-  </div>
-
-  <div id="cookie-banner" class="cookie-banner hidden" role="region" aria-label="Aviso de cookies">
-    <p>Usamos almacenamiento local esencial para reconectar tu sesión, audio y preferencias.</p>
-    <button id="btn-cookie-accept" type="button" class="btn btn-primary btn-sm">Entendido</button>
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
