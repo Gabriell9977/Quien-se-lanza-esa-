@@ -10,6 +10,7 @@ const io = new Server(server);
 
 const PORT = process.env.PORT || 3000;
 const ROUND_DURATION_MS = 30_000;
+const DISCONNECT_GRACE_MS = 120_000;
 
 const CATEGORIES = {
   panas: { id: 'panas', name: 'Panas', emoji: '🤙', description: 'Anécdotas y mañas del grupo' },
@@ -45,12 +46,21 @@ const QUESTIONS = [
 const rooms = new Map();
 const socketToRoom = new Map();
 const roomTimers = new Map();
+const disconnectTimers = new Map();
 
 function clearRoundTimer(code) {
   const timer = roomTimers.get(code);
   if (timer) {
     clearTimeout(timer);
     roomTimers.delete(code);
+  }
+}
+
+function clearDisconnectTimer(key) {
+  const timer = disconnectTimers.get(key);
+  if (timer) {
+    clearTimeout(timer);
+    disconnectTimers.delete(key);
   }
 }
 
@@ -70,24 +80,41 @@ function shuffle(arr) {
   return copy;
 }
 
+function getActiveHostSocketId(room) {
+  if (room.hostPlayerId) {
+    const hostPlayer = room.players.get(room.hostPlayerId);
+    if (hostPlayer && hostPlayer.connected) {
+      return hostPlayer.socketId;
+    }
+  }
+  const connectedPlayer = Array.from(room.players.values()).find((p) => p.connected);
+  if (connectedPlayer) {
+    room.hostPlayerId = connectedPlayer.playerId;
+    return connectedPlayer.socketId;
+  }
+  return room.hostId || null;
+}
+
 function serializeRoom(room) {
+  const hostSocketId = getActiveHostSocketId(room);
+  room.hostId = hostSocketId;
+
   const players = Array.from(room.players.values()).map((p) => ({
-    id: p.socketId,
+    id: p.playerId,
+    socketId: p.socketId,
     name: p.name,
     avatar: p.avatar,
     score: p.score,
     connected: p.connected,
-    hasVoted: room.votes.has(p.playerId)
+    hasVoted: room.votes.has(p.playerId),
+    usedDouble: room.usedDouble.has(p.playerId),
+    hasShield: room.shields.has(p.playerId)
   }));
-
-  let lastResults = null;
-  if (room.phase === 'results' && room.lastResults) {
-    lastResults = room.lastResults;
-  }
 
   return {
     code: room.code,
-    hostId: room.hostId,
+    hostId: room.hostPlayerId,
+    hostSocketId,
     phase: room.phase,
     settings: room.settings,
     customCardsCount: room.customCards.length,
@@ -97,7 +124,7 @@ function serializeRoom(room) {
     currentQuestion: room.currentQuestion,
     votedCount: room.votes.size,
     players,
-    lastResults
+    lastResults: room.phase === 'results' ? room.lastResults : null
   };
 }
 
@@ -164,8 +191,10 @@ function revealRound(room) {
     tally.set(target.playerId, (tally.get(target.playerId) || 0) + weight);
 
     voteDetails.push({
+      voterId: voter.playerId,
       voterName: voter.name,
       voterAvatar: voter.avatar,
+      targetId: target.playerId,
       targetName: target.name,
       targetAvatar: target.avatar,
       weight,
@@ -218,6 +247,26 @@ function scheduleRoundTimer(room) {
   roomTimers.set(room.code, timer);
 }
 
+function findExistingPlayer(room, { sessionToken, playerId, name }) {
+  if (sessionToken) {
+    for (const p of room.players.values()) {
+      if (p.sessionToken === sessionToken) return p;
+    }
+  }
+  if (playerId && room.players.has(playerId)) {
+    return room.players.get(playerId);
+  }
+  if (name) {
+    const normalized = String(name).trim().toLowerCase();
+    for (const p of room.players.values()) {
+      if (!p.connected && p.name.trim().toLowerCase() === normalized) {
+        return p;
+      }
+    }
+  }
+  return null;
+}
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.get('/api/meta', (req, res) => {
@@ -235,6 +284,7 @@ io.on('connection', (socket) => {
 
     const room = {
       code,
+      hostPlayerId: playerId,
       hostId: socket.id,
       phase: 'lobby',
       settings: { category: 'all', totalRounds: 10 },
@@ -266,42 +316,58 @@ io.on('connection', (socket) => {
     socket.join(code);
 
     emitRoomState(room);
-    cb?.({ ok: true, code, playerId, sessionToken });
+    cb?.({
+      ok: true,
+      code,
+      playerId,
+      sessionToken,
+      name: cleanName,
+      avatar: avatar || AVATARS[0]
+    });
   });
 
-  socket.on('room:join', ({ code, name, avatar, sessionToken }, cb) => {
+  socket.on('room:join', ({ code, name, avatar, sessionToken, playerId: requestedPlayerId }, cb) => {
     const cleanCode = String(code || '').trim().toUpperCase();
     const room = rooms.get(cleanCode);
     if (!room) return cb?.({ ok: false, error: 'Esa sala no existe o ya cerró.' });
 
-    let existing = null;
-    if (sessionToken) {
-      for (const p of room.players.values()) {
-        if (p.sessionToken === sessionToken) {
-          existing = p;
-          break;
-        }
-      }
-    }
+    const existing = findExistingPlayer(room, { sessionToken, playerId: requestedPlayerId, name });
 
     if (existing) {
+      clearDisconnectTimer(`${room.code}:${existing.playerId}`);
+      if (existing.socketId && existing.socketId !== socket.id) {
+        socketToRoom.delete(existing.socketId);
+      }
       existing.socketId = socket.id;
       existing.connected = true;
-      if (!room.hostId || !room.players.get(room.hostId)?.connected) {
-        room.hostId = socket.id;
+      if (!room.hostPlayerId || !room.players.get(room.hostPlayerId)?.connected) {
+        room.hostPlayerId = existing.playerId;
       }
       socketToRoom.set(socket.id, { code: room.code, playerId: existing.playerId });
       socket.join(room.code);
+
+      const myVote = room.votes.get(existing.playerId) || null;
       emitRoomState(room);
-      return cb?.({ ok: true, code: room.code, playerId: existing.playerId, sessionToken: existing.sessionToken });
+      return cb?.({
+        ok: true,
+        reconnected: true,
+        code: room.code,
+        playerId: existing.playerId,
+        sessionToken: existing.sessionToken,
+        name: existing.name,
+        avatar: existing.avatar,
+        usedDouble: room.usedDouble.has(existing.playerId),
+        hasShield: room.shields.has(existing.playerId),
+        votedTargetId: myVote?.targetPlayerId || null
+      });
     }
 
-    const playerId = crypto.randomUUID();
+    const newPlayerId = crypto.randomUUID();
     const newToken = crypto.randomUUID();
     const cleanName = String(name || 'Pana').trim().slice(0, 18) || 'Pana';
 
-    room.players.set(playerId, {
-      playerId,
+    room.players.set(newPlayerId, {
+      playerId: newPlayerId,
       sessionToken: newToken,
       socketId: socket.id,
       name: cleanName,
@@ -310,17 +376,28 @@ io.on('connection', (socket) => {
       connected: true
     });
 
-    socketToRoom.set(socket.id, { code: room.code, playerId });
+    socketToRoom.set(socket.id, { code: room.code, playerId: newPlayerId });
     socket.join(room.code);
     emitRoomState(room);
-    cb?.({ ok: true, code: room.code, playerId, sessionToken: newToken });
+    cb?.({
+      ok: true,
+      reconnected: false,
+      code: room.code,
+      playerId: newPlayerId,
+      sessionToken: newToken,
+      name: cleanName,
+      avatar: avatar || AVATARS[0],
+      usedDouble: false,
+      hasShield: false,
+      votedTargetId: null
+    });
   });
 
   socket.on('room:updateSettings', (patch) => {
     const ref = socketToRoom.get(socket.id);
     if (!ref) return;
     const room = rooms.get(ref.code);
-    if (!room || room.hostId !== socket.id || room.phase !== 'lobby') return;
+    if (!room || room.hostPlayerId !== ref.playerId || room.phase !== 'lobby') return;
 
     if (patch?.category && (patch.category === 'all' || CATEGORIES[patch.category])) {
       room.settings.category = patch.category;
@@ -346,7 +423,7 @@ io.on('connection', (socket) => {
     const ref = socketToRoom.get(socket.id);
     if (!ref) return;
     const room = rooms.get(ref.code);
-    if (!room || room.hostId !== socket.id) return;
+    if (!room || room.hostPlayerId !== ref.playerId) return;
     if (room.players.size < 2) return cb?.({ ok: false, error: 'Se necesitan al menos 2 jugadores.' });
 
     room.deck = buildDeck(room);
@@ -371,6 +448,7 @@ io.on('connection', (socket) => {
     const room = rooms.get(ref.code);
     if (!room || room.phase !== 'voting') return;
     room.shields.add(ref.playerId);
+    emitRoomState(room);
   });
 
   socket.on('game:vote', ({ targetId, weight }) => {
@@ -379,7 +457,8 @@ io.on('connection', (socket) => {
     const room = rooms.get(ref.code);
     if (!room || room.phase !== 'voting') return;
 
-    const target = Array.from(room.players.values()).find((p) => p.socketId === targetId);
+    const target = room.players.get(targetId)
+      || Array.from(room.players.values()).find((p) => p.socketId === targetId);
     if (!target) return;
 
     let finalWeight = 1;
@@ -406,7 +485,7 @@ io.on('connection', (socket) => {
     const ref = socketToRoom.get(socket.id);
     if (!ref) return;
     const room = rooms.get(ref.code);
-    if (!room || room.hostId !== socket.id) return;
+    if (!room || room.hostPlayerId !== ref.playerId) return;
     applyAutoVotesForNonVoters(room);
     revealRound(room);
   });
@@ -415,7 +494,7 @@ io.on('connection', (socket) => {
     const ref = socketToRoom.get(socket.id);
     if (!ref) return;
     const room = rooms.get(ref.code);
-    if (!room || room.hostId !== socket.id || room.phase !== 'results') return;
+    if (!room || room.hostPlayerId !== ref.playerId || room.phase !== 'results') return;
 
     if (room.currentRound >= room.totalRounds) {
       clearRoundTimer(room.code);
@@ -440,7 +519,7 @@ io.on('connection', (socket) => {
     const ref = socketToRoom.get(socket.id);
     if (!ref) return;
     const room = rooms.get(ref.code);
-    if (!room || room.hostId !== socket.id) return;
+    if (!room || room.hostPlayerId !== ref.playerId) return;
     clearRoundTimer(room.code);
     room.roundEndsAt = null;
     room.phase = 'lobby';
@@ -471,17 +550,21 @@ io.on('connection', (socket) => {
     const ref = socketToRoom.get(socket.id);
     socketToRoom.delete(socket.id);
     if (ref) {
+      clearDisconnectTimer(`${ref.code}:${ref.playerId}`);
       const room = rooms.get(ref.code);
       if (room) {
         socket.leave(room.code);
         room.players.delete(ref.playerId);
+        room.votes.delete(ref.playerId);
+        room.shields.delete(ref.playerId);
         if (room.players.size === 0) {
           clearRoundTimer(room.code);
           rooms.delete(room.code);
         } else {
-          if (room.hostId === socket.id) {
-            const nextHost = room.players.values().next().value;
-            if (nextHost) room.hostId = nextHost.socketId;
+          if (room.hostPlayerId === ref.playerId) {
+            const nextHost = Array.from(room.players.values()).find((p) => p.connected)
+              || room.players.values().next().value;
+            room.hostPlayerId = nextHost?.playerId || null;
           }
           emitRoomState(room);
         }
@@ -497,12 +580,39 @@ io.on('connection', (socket) => {
     const room = rooms.get(ref.code);
     if (!room) return;
     const player = room.players.get(ref.playerId);
-    if (player) player.connected = false;
-    if (room.hostId === socket.id) {
+    if (player && player.socketId === socket.id) {
+      player.connected = false;
+    }
+    if (room.hostPlayerId === ref.playerId) {
       const nextHost = Array.from(room.players.values()).find((p) => p.connected);
-      if (nextHost) room.hostId = nextHost.socketId;
+      if (nextHost) room.hostPlayerId = nextHost.playerId;
     }
     emitRoomState(room);
+
+    const timerKey = `${room.code}:${ref.playerId}`;
+    clearDisconnectTimer(timerKey);
+    const timer = setTimeout(() => {
+      disconnectTimers.delete(timerKey);
+      const currentRoom = rooms.get(room.code);
+      if (!currentRoom) return;
+      const currentPlayer = currentRoom.players.get(ref.playerId);
+      if (!currentPlayer || currentPlayer.connected) return;
+      currentRoom.players.delete(ref.playerId);
+      currentRoom.votes.delete(ref.playerId);
+      currentRoom.shields.delete(ref.playerId);
+      if (currentRoom.players.size === 0) {
+        clearRoundTimer(currentRoom.code);
+        rooms.delete(currentRoom.code);
+      } else {
+        if (currentRoom.hostPlayerId === ref.playerId) {
+          const nextHost = Array.from(currentRoom.players.values()).find((p) => p.connected)
+            || currentRoom.players.values().next().value;
+          currentRoom.hostPlayerId = nextHost?.playerId || null;
+        }
+        emitRoomState(currentRoom);
+      }
+    }, DISCONNECT_GRACE_MS);
+    disconnectTimers.set(timerKey, timer);
   });
 });
 

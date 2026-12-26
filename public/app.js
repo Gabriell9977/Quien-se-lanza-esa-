@@ -1,4 +1,9 @@
-const socket = io();
+const socket = io({
+  reconnection: true,
+  reconnectionAttempts: Infinity,
+  reconnectionDelay: 600,
+  reconnectionDelayMax: 3000
+});
 
 const SESSION_STORAGE_KEY = 'qle_session_v1';
 const INTRO_SEEN_KEY = 'qle_vzla_intro_seen_v1';
@@ -124,7 +129,8 @@ function loadSavedSession() {
 
 function saveSession(data) {
   try {
-    sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(data));
+    const prev = loadSavedSession() || {};
+    sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ ...prev, ...data }));
   } catch {}
 }
 
@@ -141,8 +147,12 @@ const soundEngine = {
   ensureCtx() {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return null;
-    if (!this.ctx) this.ctx = new AudioCtx();
-    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    if (!this.ctx || this.ctx.state === 'closed') {
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
     return this.ctx;
   },
   ensure() {
@@ -174,10 +184,11 @@ const soundEngine = {
   react() { this.tone(780, 0.08, 'sine', 0, 0.07); }
 };
 
-// Loop criollo ligero (6/8 tipo joropo suave con Web Audio API, independiente de soundEngine)
+// Loop criollo infinito en 6/8 (independiente de soundEngine)
 const musicEngine = {
-  enabled: localStorage.getItem(MUSIC_PREF_KEY) === '1',
+  enabled: localStorage.getItem(MUSIC_PREF_KEY) !== '0',
   timerId: null,
+  watchdogId: null,
   step: 0,
   bars: [
     [293.66, 369.99, 440.0],
@@ -190,9 +201,13 @@ const musicEngine = {
   bass: [146.83, 146.83, 110.0, 110.0, 98.0, 146.83],
 
   playBeat() {
-    if (!this.enabled) return;
+    if (!this.enabled || document.hidden) return;
     const ctx = soundEngine.ensureCtx();
     if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+      return;
+    }
 
     const now = ctx.currentTime;
     const barIdx = Math.floor(this.step / 6) % this.bars.length;
@@ -247,14 +262,29 @@ const musicEngine = {
     nGain.connect(ctx.destination);
     noise.start(now);
 
-    this.step += 1;
+    this.step = (this.step + 1) % 60000;
   },
 
   start() {
-    this.stop();
     if (!this.enabled || document.hidden) return;
-    this.playBeat();
-    this.timerId = setInterval(() => this.playBeat(), 210);
+    const ctx = soundEngine.ensureCtx();
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    if (!this.timerId) {
+      this.playBeat();
+      this.timerId = setInterval(() => this.playBeat(), 210);
+    }
+    if (!this.watchdogId) {
+      this.watchdogId = setInterval(() => {
+        if (!this.enabled || document.hidden) return;
+        const c = soundEngine.ctx;
+        if (c && c.state === 'suspended') c.resume().catch(() => {});
+        if (!this.timerId) {
+          this.timerId = setInterval(() => this.playBeat(), 210);
+        }
+      }, 2500);
+    }
   },
 
   stop() {
@@ -272,6 +302,20 @@ const musicEngine = {
     return this.enabled;
   }
 };
+
+function unlockAudioOnGesture() {
+  const ctx = soundEngine.ensureCtx();
+  if (ctx && ctx.state === 'suspended') {
+    ctx.resume().catch(() => {});
+  }
+  if (musicEngine.enabled && !document.hidden) {
+    musicEngine.start();
+  }
+}
+
+['pointerdown', 'keydown', 'touchstart'].forEach((ev) => {
+  window.addEventListener(ev, unlockAudioOnGesture, { passive: true });
+});
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) musicEngine.stop();
@@ -468,12 +512,51 @@ function syncRoundTimer(room) {
   state.roundTimerId = setInterval(update, 250);
 }
 
+function attemptSessionReconnect(saved) {
+  if (!saved?.code || !saved?.sessionToken) return;
+  socket.emit('room:join', {
+    code: saved.code,
+    name: saved.name || 'Jugador',
+    playerId: saved.playerId || null,
+    sessionToken: saved.sessionToken
+  }, (res) => {
+    if (res?.ok) {
+      state.playerId = res.playerId;
+      state.sessionToken = res.sessionToken;
+      state.selectedAvatar = res.avatar || state.selectedAvatar;
+      if (res.name && els.playerName) els.playerName.value = res.name;
+      state.powerups.doubleUsed = Boolean(res.usedDouble);
+      state.powerups.shieldArmed = Boolean(res.hasShield);
+      state.powerups.shieldUsed = Boolean(res.hasShield);
+      state.selectedVoteId = res.votedTargetId || null;
+      saveSession({
+        code: res.code,
+        playerId: res.playerId,
+        sessionToken: res.sessionToken,
+        name: res.name,
+        avatar: res.avatar
+      });
+      renderAvatarPicker();
+      if (musicEngine.enabled) musicEngine.start();
+      showToast('Reconectado a tu mesa con tu progreso 🔥');
+    } else if (res?.error) {
+      clearSavedSession();
+    }
+  });
+}
+
 async function initMeta() {
   syncMusicButton();
   syncSoundButton();
   const res = await fetch('/api/meta');
   state.meta = await res.json();
-  state.selectedAvatar = state.meta.avatars[0];
+
+  const saved = loadSavedSession();
+  state.selectedAvatar = saved?.avatar || state.meta.avatars[0];
+  if (saved?.name && els.playerName && !els.playerName.value) {
+    els.playerName.value = saved.name;
+  }
+
   renderAvatarPicker();
   syncRegionButtons();
 
@@ -481,23 +564,19 @@ async function initMeta() {
   const sala = params.get('sala');
   if (sala) els.roomCodeInput.value = sala.toUpperCase();
 
-  const saved = loadSavedSession();
   if (saved?.code && saved?.sessionToken) {
-    socket.emit('room:join', {
-      code: saved.code,
-      name: saved.name || 'Jugador',
-      sessionToken: saved.sessionToken
-    }, (res) => {
-      if (res?.ok) {
-        state.playerId = res.playerId;
-        state.sessionToken = res.sessionToken;
-        showToast('Reconectado a tu mesa 🔥');
-      } else {
-        clearSavedSession();
-      }
-    });
+    if (socket.connected) attemptSessionReconnect(saved);
+    else socket.once('connect', () => attemptSessionReconnect(loadSavedSession()));
   }
 }
+
+socket.on('connect', () => {
+  const saved = loadSavedSession();
+  if (saved?.code && saved?.sessionToken && (!state.room || state.room.code !== saved.code)) {
+    attemptSessionReconnect(saved);
+  }
+  if (musicEngine.enabled) musicEngine.start();
+});
 
 function renderAvatarPicker() {
   els.avatarPicker.innerHTML = '';
@@ -543,7 +622,7 @@ els.btnAddCustomCard?.addEventListener('click', () => {
 });
 
 function isHost() {
-  return state.room && state.room.hostId === socket.id;
+  return Boolean(state.room && state.playerId && state.room.hostId === state.playerId);
 }
 
 function renderLobby(room) {
@@ -555,8 +634,9 @@ function renderLobby(room) {
   room.players.forEach((p) => {
     const chip = document.createElement('div');
     chip.className = 'player-chip';
+    const isMe = p.id === state.playerId;
     const suffix = p.connected === false ? ' (reconectando...)' : '';
-    const label = p.id === socket.id ? `${p.name} (Tú)${suffix}` : `${p.name}${suffix}`;
+    const label = isMe ? `${p.name} (Tú)${suffix}` : `${p.name}${suffix}`;
     chip.innerHTML = `<span class="avatar-emo">${p.avatar?.emoji || '🫓'}</span><span>${label}</span>`;
     if (p.id === room.hostId) {
       chip.innerHTML += '<span class="host-crown" title="Anfitrión">👑</span>';
@@ -608,12 +688,15 @@ function renderVoting(room) {
   els.voteProgressFill.style.width = `${pct}%`;
   els.voteProgressLabel.textContent = `${voted} de ${total} panas ya votaron`;
 
-  els.btnPowerDouble.disabled = state.powerups.doubleUsed;
-  els.btnPowerDouble.classList.toggle('is-active', state.powerups.doubleArmed);
-  els.btnPowerShield.disabled = state.powerups.shieldUsed;
-  els.btnPowerShield.classList.toggle('is-active', state.powerups.shieldArmed);
+  const me = room.players.find((p) => p.id === state.playerId);
+  const doubleUsed = Boolean(me?.usedDouble ?? state.powerups.doubleUsed);
+  const shieldUsed = Boolean(me?.hasShield ?? state.powerups.shieldUsed);
 
-  const me = room.players.find((p) => p.id === socket.id);
+  els.btnPowerDouble.disabled = doubleUsed;
+  els.btnPowerDouble.classList.toggle('is-active', state.powerups.doubleArmed);
+  els.btnPowerShield.disabled = shieldUsed;
+  els.btnPowerShield.classList.toggle('is-active', state.powerups.shieldArmed || Boolean(me?.hasShield));
+
   els.votingPromptTitle.textContent = me?.hasVoted
     ? '¡Voto listo! Puedes cambiarlo antes de que cierren:'
     : '¿Por quién votas?';
@@ -623,7 +706,7 @@ function renderVoting(room) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `vote-btn ${state.selectedVoteId === p.id ? 'selected' : ''}`;
-    const label = p.id === socket.id ? `${p.name} (Yo)` : p.name;
+    const label = p.id === state.playerId ? `${p.name} (Yo)` : p.name;
     const status = state.selectedVoteId === p.id
       ? (state.powerups.doubleArmed ? '⚡ Elegido x2' : '✅ Elegido')
       : 'Votar';
@@ -787,11 +870,93 @@ function renderPodium(room) {
   els.podiumGuestWait.classList.toggle('hidden', host);
 }
 
+function truncateToWidth(ctx, text, maxWidth) {
+  const clean = String(text || '').trim();
+  if (ctx.measureText(clean).width <= maxWidth) return clean;
+  let cut = clean;
+  while (cut.length > 1 && ctx.measureText(`${cut}…`).width > maxWidth) {
+    cut = cut.slice(0, -1).trimEnd();
+  }
+  return `${cut}…`;
+}
+
+function wrapCanvasText(ctx, text, maxWidth, maxLines) {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+
+  const lines = [];
+  let current = '';
+
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i];
+    const testLine = current ? `${current} ${word}` : word;
+
+    if (ctx.measureText(testLine).width <= maxWidth) {
+      current = testLine;
+      continue;
+    }
+
+    if (current) {
+      lines.push(current);
+      current = '';
+      if (lines.length === maxLines) {
+        lines[maxLines - 1] = truncateToWidth(ctx, `${lines[maxLines - 1]} ${words.slice(i).join(' ')}`, maxWidth);
+        return lines;
+      }
+    }
+
+    if (ctx.measureText(word).width > maxWidth) {
+      lines.push(truncateToWidth(ctx, word, maxWidth));
+      if (lines.length === maxLines) return lines;
+    } else {
+      current = word;
+    }
+  }
+
+  if (current) {
+    if (lines.length < maxLines) lines.push(current);
+    else lines[maxLines - 1] = truncateToWidth(ctx, `${lines[maxLines - 1]} ${current}`, maxWidth);
+  }
+
+  return lines;
+}
+
+function drawWrappedBlock(ctx, text, x, y, maxWidth, lineHeight, maxLines, fontSizes = []) {
+  const sizes = fontSizes.length ? fontSizes : [null];
+  let lines = [];
+  let usedSize = null;
+
+  for (const size of sizes) {
+    if (size) ctx.font = `700 ${size}px "Plus Jakarta Sans", sans-serif`;
+    const candidate = wrapCanvasText(ctx, text, maxWidth, maxLines);
+    const fitsAllWords = candidate.length < maxLines || !candidate[candidate.length - 1]?.endsWith('…');
+    lines = candidate;
+    usedSize = size;
+    if (fitsAllWords) break;
+  }
+
+  const effectiveHeight = usedSize ? Math.round(usedSize * 1.32) : lineHeight;
+  lines.forEach((line, idx) => {
+    ctx.fillText(line, x, y + idx * effectiveHeight);
+  });
+
+  return y + lines.length * effectiveHeight;
+}
+
 function downloadShareCard(mode) {
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
   canvas.height = 1350;
   const ctx = canvas.getContext('2d');
+
+  const cardX = 64;
+  const cardY = 96;
+  const cardW = 952;
+  const cardH = 1158;
+  const padX = 56;
+  const contentX = cardX + padX;
+  const contentW = cardW - padX * 2;
+  const bottomLimit = cardY + cardH - 118;
 
   const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
   grad.addColorStop(0, '#f5b700');
@@ -800,25 +965,126 @@ function downloadShareCard(mode) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  ctx.fillStyle = 'rgba(12, 16, 29, 0.84)';
+  ctx.fillStyle = 'rgba(12, 16, 29, 0.88)';
   ctx.beginPath();
-  ctx.roundRect(64, 96, 952, 1158, 44);
+  ctx.roundRect(cardX, cardY, cardW, cardH, 44);
   ctx.fill();
 
+  ctx.strokeStyle = 'rgba(245, 183, 0, 0.35)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(cardX, cardY, cardW, cardH, 44);
+  ctx.stroke();
+
   ctx.fillStyle = '#f5b700';
-  ctx.font = '800 34px "Bricolage Grotesque", sans-serif';
-  ctx.fillText('¿QUIÉN SE LANZA ESA? · SANDBOX AGENCY', 120, 185);
+  ctx.font = '800 30px "Bricolage Grotesque", sans-serif';
+  const roomCodeLabel = state.room?.code ? ` · SALA ${state.room.code}` : '';
+  ctx.fillText(truncateToWidth(ctx, `¿QUIÉN SE LANZA ESA?${roomCodeLabel}`, contentW), contentX, cardY + 90);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '800 62px "Bricolage Grotesque", sans-serif';
-  ctx.fillText(mode === 'podium' ? 'PODIO DE LA NOCHE 🏆' : 'VEREDICTO DE LA MESA 🔥', 120, 295);
+  ctx.font = '800 58px "Bricolage Grotesque", sans-serif';
+  const heading = mode === 'podium' ? 'PODIO DE LA NOCHE 🏆' : 'VEREDICTO DE LA MESA 🔥';
+  let cursorY = drawWrappedBlock(ctx, heading, contentX, cardY + 172, contentW, 74, 2, [58, 48]);
 
+  cursorY += 16;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.fillRect(contentX, cursorY, contentW, 3);
+  cursorY += 46;
+
+  const room = state.room;
+  if (mode === 'podium') {
+    const sorted = [...(room?.players || [])].sort((a, b) => b.score - a.score);
+    const medals = ['🥇', '🥈', '🥉'];
+
+    if (sorted.length) {
+      ctx.fillStyle = '#f5b700';
+      ctx.font = '800 36px "Plus Jakarta Sans", sans-serif';
+      cursorY = drawWrappedBlock(
+        ctx,
+        `Rey/Reina del chisme: ${sorted[0].avatar?.emoji || ''} ${sorted[0].name} (${sorted[0].score} pts)`,
+        contentX,
+        cursorY,
+        contentW,
+        50,
+        2,
+        [36, 30]
+      );
+      cursorY += 28;
+    }
+
+    const maxRows = Math.min(sorted.length, 6);
+    for (let i = 0; i < maxRows; i += 1) {
+      const p = sorted[i];
+      const rowH = 92;
+      if (cursorY + rowH > bottomLimit) break;
+
+      ctx.fillStyle = i === 0 ? 'rgba(245, 183, 0, 0.16)' : 'rgba(255, 255, 255, 0.06)';
+      ctx.beginPath();
+      ctx.roundRect(contentX, cursorY, contentW, rowH, 22);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 34px "Plus Jakarta Sans", sans-serif';
+      const leftText = truncateToWidth(
+        ctx,
+        `${medals[i] || `#${i + 1}`} ${p.avatar?.emoji || '🫓'} ${p.name}`,
+        contentW - 190
+      );
+      ctx.fillText(leftText, contentX + 26, cursorY + 58);
+
+      ctx.fillStyle = '#f5b700';
+      ctx.font = '800 34px "Plus Jakarta Sans", sans-serif';
+      const scoreText = `${p.score} pts`;
+      const scoreW = ctx.measureText(scoreText).width;
+      ctx.fillText(scoreText, contentX + contentW - 26 - scoreW, cursorY + 58);
+
+      cursorY += rowH + 18;
+    }
+
+    if (sorted.length > maxRows && cursorY + 42 <= bottomLimit) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 28px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(`+${sorted.length - maxRows} jugadores más en la mesa`, contentX, cursorY + 26);
+    }
+  } else {
+    const questionText = room?.currentQuestion?.text || 'Carta criolla';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '700 40px "Plus Jakarta Sans", sans-serif';
+    cursorY = drawWrappedBlock(ctx, `“${questionText}”`, contentX, cursorY, contentW, 56, 5, [40, 34, 29]);
+
+    cursorY += 34;
+    const res = room?.lastResults;
+    let verdictSummary = 'Ronda completada en la mesa.';
+    if (res) {
+      if (!res.winners?.length || res.maxVotes === 0) {
+        verdictSummary = 'Nadie se atrevió a señalar en esta ronda.';
+      } else if (res.winners.length === 1) {
+        const w = res.winners[0];
+        verdictSummary = `Señalado: ${w.avatar?.emoji || '🔥'} ${w.name} (${w.votes} ${w.votes === 1 ? 'voto' : 'votos'})`;
+      } else {
+        const names = res.winners.map((w) => `${w.avatar?.emoji || ''} ${w.name}`).join(', ');
+        verdictSummary = `Empate (${res.maxVotes} votos): ${names}`;
+      }
+    }
+
+    const boxH = Math.min(260, Math.max(150, bottomLimit - cursorY));
+    if (boxH >= 120) {
+      ctx.fillStyle = 'rgba(245, 183, 0, 0.12)';
+      ctx.beginPath();
+      ctx.roundRect(contentX, cursorY, contentW, boxH, 28);
+      ctx.fill();
+
+      ctx.fillStyle = '#f5b700';
+      ctx.font = '800 38px "Plus Jakarta Sans", sans-serif';
+      drawWrappedBlock(ctx, verdictSummary, contentX + 32, cursorY + 62, contentW - 64, 52, 4, [38, 32, 27]);
+    }
+  }
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+  ctx.fillRect(contentX, cardY + cardH - 96, contentW, 2);
   ctx.fillStyle = '#cbd5e1';
-  ctx.font = '600 38px "Plus Jakarta Sans", sans-serif';
-  const subtitle = mode === 'podium'
-    ? (state.room?.players?.[0]?.name ? `Rey/Reina del chisme: ${[...state.room.players].sort((a, b) => b.score - a.score)[0].name}` : 'Partida criolla')
-    : (state.room?.currentQuestion?.text || 'Carta criolla');
-  ctx.fillText(subtitle.slice(0, 56), 120, 410);
+  ctx.font = '600 26px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText('Sandbox Agency · Gabriel Marte', contentX, cardY + cardH - 46);
 
   const link = document.createElement('a');
   link.download = `quien-se-lanza-${mode}.png`;
@@ -839,7 +1105,13 @@ els.btnCreateRoom.addEventListener('click', () => {
     state.playerId = res.playerId;
     state.sessionToken = res.sessionToken;
     state.powerups = { doubleUsed: false, doubleArmed: false, shieldUsed: false, shieldArmed: false };
-    saveSession({ code: res.code, name, sessionToken: res.sessionToken });
+    saveSession({
+      code: res.code,
+      playerId: res.playerId,
+      name: res.name,
+      avatar: res.avatar,
+      sessionToken: res.sessionToken
+    });
   });
 });
 
@@ -847,12 +1119,32 @@ els.btnJoinRoom.addEventListener('click', () => {
   if (musicEngine.enabled) musicEngine.start();
   const name = getEffectivePlayerName();
   const code = els.roomCodeInput.value.trim().toUpperCase();
-  socket.emit('room:join', { code, name, avatar: state.selectedAvatar }, (res) => {
+  const saved = loadSavedSession();
+  const sameRoom = saved?.code === code;
+  socket.emit('room:join', {
+    code,
+    name,
+    avatar: state.selectedAvatar,
+    playerId: sameRoom ? saved.playerId : null,
+    sessionToken: sameRoom ? saved.sessionToken : null
+  }, (res) => {
     if (!res?.ok) return showToast(res?.error || 'No se pudo entrar a la sala.');
     state.playerId = res.playerId;
     state.sessionToken = res.sessionToken;
-    state.powerups = { doubleUsed: false, doubleArmed: false, shieldUsed: false, shieldArmed: false };
-    saveSession({ code: res.code, name, sessionToken: res.sessionToken });
+    state.powerups = {
+      doubleUsed: Boolean(res.usedDouble),
+      doubleArmed: false,
+      shieldUsed: Boolean(res.hasShield),
+      shieldArmed: Boolean(res.hasShield)
+    };
+    state.selectedVoteId = res.votedTargetId || null;
+    saveSession({
+      code: res.code,
+      playerId: res.playerId,
+      name: res.name,
+      avatar: res.avatar,
+      sessionToken: res.sessionToken
+    });
   });
 });
 
@@ -876,6 +1168,7 @@ els.roundsSelector.querySelectorAll('.pill-btn').forEach((btn) => {
 
 els.btnStartGame.addEventListener('click', () => {
   state.powerups = { doubleUsed: false, doubleArmed: false, shieldUsed: false, shieldArmed: false };
+  state.selectedVoteId = null;
   socket.emit('game:start', {}, (res) => {
     if (res && !res.ok) showToast(res.error);
   });
@@ -885,6 +1178,7 @@ els.btnForceReveal.addEventListener('click', () => socket.emit('game:forceReveal
 els.btnNextRound.addEventListener('click', () => socket.emit('game:nextRound'));
 els.btnPlayAgain.addEventListener('click', () => {
   state.powerups = { doubleUsed: false, doubleArmed: false, shieldUsed: false, shieldArmed: false };
+  state.selectedVoteId = null;
   socket.emit('game:playAgain');
 });
 
@@ -910,6 +1204,12 @@ socket.on('room:state', (room) => {
     state.selectedVoteId = null;
     state.powerups.doubleArmed = false;
     state.powerups.shieldArmed = false;
+  }
+
+  const me = room.players.find((p) => p.id === state.playerId);
+  if (me) {
+    state.powerups.doubleUsed = Boolean(me.usedDouble);
+    state.powerups.shieldUsed = Boolean(me.hasShield);
   }
 
   els.topbarActions.classList.remove('hidden');
