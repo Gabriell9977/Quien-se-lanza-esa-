@@ -921,13 +921,13 @@ function wrapCanvasText(ctx, text, maxWidth, maxLines) {
   return lines;
 }
 
-function drawWrappedBlock(ctx, text, x, y, maxWidth, lineHeight, maxLines, fontSizes = []) {
-  const sizes = fontSizes.length ? fontSizes : [null];
+function drawWrappedBlock(ctx, text, x, y, maxWidth, maxLines, fontSpecBuilder, lineMultiplier = 1.3) {
+  const sizes = fontSpecBuilder.sizes;
   let lines = [];
-  let usedSize = null;
+  let usedSize = sizes[sizes.length - 1];
 
   for (const size of sizes) {
-    if (size) ctx.font = `700 ${size}px "Plus Jakarta Sans", sans-serif`;
+    ctx.font = fontSpecBuilder.build(size);
     const candidate = wrapCanvasText(ctx, text, maxWidth, maxLines);
     const fitsAllWords = candidate.length < maxLines || !candidate[candidate.length - 1]?.endsWith('…');
     lines = candidate;
@@ -935,12 +935,13 @@ function drawWrappedBlock(ctx, text, x, y, maxWidth, lineHeight, maxLines, fontS
     if (fitsAllWords) break;
   }
 
-  const effectiveHeight = usedSize ? Math.round(usedSize * 1.32) : lineHeight;
+  ctx.font = fontSpecBuilder.build(usedSize);
+  const step = Math.round(usedSize * lineMultiplier);
   lines.forEach((line, idx) => {
-    ctx.fillText(line, x, y + idx * effectiveHeight);
+    ctx.fillText(line, x, y + idx * step);
   });
 
-  return y + lines.length * effectiveHeight;
+  return y + lines.length * step;
 }
 
 function downloadShareCard(mode) {
@@ -948,15 +949,17 @@ function downloadShareCard(mode) {
   canvas.width = 1080;
   canvas.height = 1350;
   const ctx = canvas.getContext('2d');
+  ctx.textBaseline = 'top';
 
-  const cardX = 64;
-  const cardY = 96;
-  const cardW = 952;
-  const cardH = 1158;
-  const padX = 56;
+  const cardX = 56;
+  const cardY = 84;
+  const cardW = 968;
+  const cardH = 1182;
+  const padX = 52;
   const contentX = cardX + padX;
   const contentW = cardW - padX * 2;
-  const bottomLimit = cardY + cardH - 118;
+  const footerLineY = cardY + cardH - 96;
+  const bottomLimit = footerLineY - 24;
 
   const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
   grad.addColorStop(0, '#f5b700');
@@ -965,94 +968,112 @@ function downloadShareCard(mode) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  ctx.fillStyle = 'rgba(12, 16, 29, 0.88)';
+  ctx.fillStyle = 'rgba(12, 16, 29, 0.9)';
   ctx.beginPath();
-  ctx.roundRect(cardX, cardY, cardW, cardH, 44);
+  ctx.roundRect(cardX, cardY, cardW, cardH, 42);
   ctx.fill();
 
   ctx.strokeStyle = 'rgba(245, 183, 0, 0.35)';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.roundRect(cardX, cardY, cardW, cardH, 44);
+  ctx.roundRect(cardX, cardY, cardW, cardH, 42);
   ctx.stroke();
 
+  const room = state.room;
+  const roomCodeLabel = room?.code ? ` · SALA ${room.code}` : '';
+
+  // Encabezado (sin nombre de agencia)
   ctx.fillStyle = '#f5b700';
   ctx.font = '800 30px "Bricolage Grotesque", sans-serif';
-  const roomCodeLabel = state.room?.code ? ` · SALA ${state.room.code}` : '';
-  ctx.fillText(truncateToWidth(ctx, `¿QUIÉN SE LANZA ESA?${roomCodeLabel}`, contentW), contentX, cardY + 90);
+  ctx.fillText(truncateToWidth(ctx, `¿QUIÉN SE LANZA ESA?${roomCodeLabel}`, contentW), contentX, cardY + 46);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '800 58px "Bricolage Grotesque", sans-serif';
   const heading = mode === 'podium' ? 'PODIO DE LA NOCHE 🏆' : 'VEREDICTO DE LA MESA 🔥';
-  let cursorY = drawWrappedBlock(ctx, heading, contentX, cardY + 172, contentW, 74, 2, [58, 48]);
+  let cursorY = drawWrappedBlock(
+    ctx,
+    heading,
+    contentX,
+    cardY + 94,
+    contentW,
+    2,
+    { sizes: [56, 46], build: (s) => `800 ${s}px "Bricolage Grotesque", sans-serif` },
+    1.22
+  );
 
-  cursorY += 16;
+  cursorY += 18;
   ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
   ctx.fillRect(contentX, cursorY, contentW, 3);
-  cursorY += 46;
+  cursorY += 28;
 
-  const room = state.room;
   if (mode === 'podium') {
     const sorted = [...(room?.players || [])].sort((a, b) => b.score - a.score);
     const medals = ['🥇', '🥈', '🥉'];
 
     if (sorted.length) {
       ctx.fillStyle = '#f5b700';
-      ctx.font = '800 36px "Plus Jakarta Sans", sans-serif';
       cursorY = drawWrappedBlock(
         ctx,
         `Rey/Reina del chisme: ${sorted[0].avatar?.emoji || ''} ${sorted[0].name} (${sorted[0].score} pts)`,
         contentX,
         cursorY,
         contentW,
-        50,
         2,
-        [36, 30]
+        { sizes: [36, 30], build: (s) => `800 ${s}px "Plus Jakarta Sans", sans-serif` },
+        1.28
       );
-      cursorY += 28;
+      cursorY += 22;
     }
 
-    const maxRows = Math.min(sorted.length, 6);
-    for (let i = 0; i < maxRows; i += 1) {
-      const p = sorted[i];
-      const rowH = 92;
-      if (cursorY + rowH > bottomLimit) break;
+    const rowH = 86;
+    const rowGap = 16;
+    for (let i = 0; i < sorted.length; i += 1) {
+      const remaining = sorted.length - i;
+      const needsMoreNote = remaining > 1 && cursorY + rowH + 44 > bottomLimit;
+      if (cursorY + rowH > bottomLimit || needsMoreNote) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 28px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`+${remaining} jugadores más en la mesa`, contentX, cursorY + 8);
+        break;
+      }
 
+      const p = sorted[i];
       ctx.fillStyle = i === 0 ? 'rgba(245, 183, 0, 0.16)' : 'rgba(255, 255, 255, 0.06)';
       ctx.beginPath();
-      ctx.roundRect(contentX, cursorY, contentW, rowH, 22);
+      ctx.roundRect(contentX, cursorY, contentW, rowH, 20);
       ctx.fill();
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = '700 34px "Plus Jakarta Sans", sans-serif';
+      ctx.font = '700 32px "Plus Jakarta Sans", sans-serif';
       const leftText = truncateToWidth(
         ctx,
         `${medals[i] || `#${i + 1}`} ${p.avatar?.emoji || '🫓'} ${p.name}`,
-        contentW - 190
+        contentW - 210
       );
-      ctx.fillText(leftText, contentX + 26, cursorY + 58);
+      ctx.fillText(leftText, contentX + 24, cursorY + 25);
 
       ctx.fillStyle = '#f5b700';
-      ctx.font = '800 34px "Plus Jakarta Sans", sans-serif';
+      ctx.font = '800 32px "Plus Jakarta Sans", sans-serif';
       const scoreText = `${p.score} pts`;
       const scoreW = ctx.measureText(scoreText).width;
-      ctx.fillText(scoreText, contentX + contentW - 26 - scoreW, cursorY + 58);
+      ctx.fillText(scoreText, contentX + contentW - 24 - scoreW, cursorY + 25);
 
-      cursorY += rowH + 18;
-    }
-
-    if (sorted.length > maxRows && cursorY + 42 <= bottomLimit) {
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '600 28px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText(`+${sorted.length - maxRows} jugadores más en la mesa`, contentX, cursorY + 26);
+      cursorY += rowH + rowGap;
     }
   } else {
     const questionText = room?.currentQuestion?.text || 'Carta criolla';
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = '700 40px "Plus Jakarta Sans", sans-serif';
-    cursorY = drawWrappedBlock(ctx, `“${questionText}”`, contentX, cursorY, contentW, 56, 5, [40, 34, 29]);
+    ctx.fillStyle = '#f1f5f9';
+    cursorY = drawWrappedBlock(
+      ctx,
+      `“${questionText}”`,
+      contentX,
+      cursorY,
+      contentW,
+      4,
+      { sizes: [38, 32, 28], build: (s) => `700 ${s}px "Plus Jakarta Sans", sans-serif` },
+      1.3
+    );
 
-    cursorY += 34;
+    cursorY += 24;
     const res = room?.lastResults;
     let verdictSummary = 'Ronda completada en la mesa.';
     if (res) {
@@ -1067,24 +1088,84 @@ function downloadShareCard(mode) {
       }
     }
 
-    const boxH = Math.min(260, Math.max(150, bottomLimit - cursorY));
-    if (boxH >= 120) {
-      ctx.fillStyle = 'rgba(245, 183, 0, 0.12)';
+    const verdictLines = wrapCanvasText(
+      ctx,
+      verdictSummary,
+      contentW - 56,
+      3
+    );
+    const boxH = Math.min(200, Math.max(108, verdictLines.length * 46 + 44));
+    if (cursorY + boxH <= bottomLimit) {
+      ctx.fillStyle = 'rgba(245, 183, 0, 0.14)';
       ctx.beginPath();
-      ctx.roundRect(contentX, cursorY, contentW, boxH, 28);
+      ctx.roundRect(contentX, cursorY, contentW, boxH, 24);
       ctx.fill();
 
       ctx.fillStyle = '#f5b700';
-      ctx.font = '800 38px "Plus Jakarta Sans", sans-serif';
-      drawWrappedBlock(ctx, verdictSummary, contentX + 32, cursorY + 62, contentW - 64, 52, 4, [38, 32, 27]);
+      drawWrappedBlock(
+        ctx,
+        verdictSummary,
+        contentX + 28,
+        cursorY + 24,
+        contentW - 56,
+        3,
+        { sizes: [34, 29], build: (s) => `800 ${s}px "Plus Jakarta Sans", sans-serif` },
+        1.28
+      );
+      cursorY += boxH + 28;
+    }
+
+    // Lista de quién votó por quién
+    const votes = res?.voteDetails || [];
+    if (cursorY + 64 <= bottomLimit) {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '800 28px "Bricolage Grotesque", sans-serif';
+      ctx.fillText('QUIÉN VOTÓ POR QUIÉN', contentX, cursorY);
+      cursorY += 44;
+
+      if (!votes.length) {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 27px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('No hubo votos registrados en esta ronda.', contentX, cursorY);
+      } else {
+        const itemH = 56;
+        const itemGap = 12;
+        for (let i = 0; i < votes.length; i += 1) {
+          const remaining = votes.length - i;
+          const needsMore = remaining > 1 && cursorY + itemH + 40 > bottomLimit;
+          if (cursorY + itemH > bottomLimit || needsMore) {
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '600 26px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(`+${remaining} votos más en la ronda`, contentX, cursorY + 6);
+            break;
+          }
+
+          const v = votes[i];
+          const x2Tag = v.weight === 2 ? ' ⚡x2' : '';
+          const autoTag = v.autoVoted ? ' 💤auto' : '';
+          const line = `${v.voterAvatar?.emoji || ''} ${v.voterName} → ${v.targetAvatar?.emoji || ''} ${v.targetName}${x2Tag}${autoTag}`;
+
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+          ctx.beginPath();
+          ctx.roundRect(contentX, cursorY, contentW, itemH, 14);
+          ctx.fill();
+
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = '600 27px "Plus Jakarta Sans", sans-serif';
+          ctx.fillText(truncateToWidth(ctx, line, contentW - 36), contentX + 18, cursorY + 14);
+
+          cursorY += itemH + itemGap;
+        }
+      }
     }
   }
 
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-  ctx.fillRect(contentX, cardY + cardH - 96, contentW, 2);
+  // Pie fijo dentro del recuadro
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.fillRect(contentX, footerLineY, contentW, 2);
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '600 26px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('Sandbox Agency · Gabriel Marte', contentX, cardY + cardH - 46);
+  ctx.fillText('¿Quién se lanza esa? · Gabriel Marte', contentX, footerLineY + 24);
 
   const link = document.createElement('a');
   link.download = `quien-se-lanza-${mode}.png`;
@@ -1229,7 +1310,7 @@ const LEGAL_DOCS = {
   terms: {
     title: 'Términos y Condiciones',
     sections: [
-      { heading: '1. Titularidad', body: '¿Quién se lanza esa? es una aplicación web recreativa desarrollada por Gabriel Marte para Sandbox Agency.' },
+      { heading: '1. Titularidad', body: '¿Quién se lanza esa? es una aplicación web recreativa desarrollada por Gabriel Marte.' },
       { heading: '2. Edad recomendada', body: 'Las categorías Rumba y Sin Filtro se recomiendan para mayores de 18 años.' }
     ]
   },
