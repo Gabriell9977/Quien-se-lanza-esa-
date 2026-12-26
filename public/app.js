@@ -140,7 +140,6 @@ function clearSavedSession() {
   } catch {}
 }
 
-// Web Audio API (efectos de sonido sin archivos externos)
 const soundEngine = {
   enabled: localStorage.getItem(SOUND_PREF_KEY) !== '0',
   ctx: null,
@@ -184,7 +183,6 @@ const soundEngine = {
   react() { this.tone(780, 0.08, 'sine', 0, 0.07); }
 };
 
-// Loop criollo infinito en 6/8 (independiente de soundEngine)
 const musicEngine = {
   enabled: localStorage.getItem(MUSIC_PREF_KEY) !== '0',
   timerId: null,
@@ -982,7 +980,6 @@ function downloadShareCard(mode) {
   const room = state.room;
   const roomCodeLabel = room?.code ? ` · SALA ${room.code}` : '';
 
-  // Encabezado (sin nombre de agencia)
   ctx.fillStyle = '#f5b700';
   ctx.font = '800 30px "Bricolage Grotesque", sans-serif';
   ctx.fillText(truncateToWidth(ctx, `¿QUIÉN SE LANZA ESA?${roomCodeLabel}`, contentW), contentX, cardY + 46);
@@ -1088,12 +1085,7 @@ function downloadShareCard(mode) {
       }
     }
 
-    const verdictLines = wrapCanvasText(
-      ctx,
-      verdictSummary,
-      contentW - 56,
-      3
-    );
+    const verdictLines = wrapCanvasText(ctx, verdictSummary, contentW - 56, 3);
     const boxH = Math.min(200, Math.max(108, verdictLines.length * 46 + 44));
     if (cursorY + boxH <= bottomLimit) {
       ctx.fillStyle = 'rgba(245, 183, 0, 0.14)';
@@ -1115,7 +1107,6 @@ function downloadShareCard(mode) {
       cursorY += boxH + 28;
     }
 
-    // Lista de quién votó por quién
     const votes = res?.voteDetails || [];
     if (cursorY + 64 <= bottomLimit) {
       ctx.fillStyle = '#cbd5e1';
@@ -1160,7 +1151,6 @@ function downloadShareCard(mode) {
     }
   }
 
-  // Pie fijo dentro del recuadro
   ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
   ctx.fillRect(contentX, footerLineY, contentW, 2);
   ctx.fillStyle = '#cbd5e1';
@@ -1177,7 +1167,6 @@ function downloadShareCard(mode) {
 els.btnShareRoundCard?.addEventListener('click', () => downloadShareCard('ronda'));
 els.btnSharePodiumCard?.addEventListener('click', () => downloadShareCard('podium'));
 
-// Event listeners
 els.btnCreateRoom.addEventListener('click', () => {
   if (musicEngine.enabled) musicEngine.start();
   const name = getEffectivePlayerName();
@@ -1305,7 +1294,6 @@ socket.on('room:state', (room) => {
   else if (room.phase === 'podium') renderPodium(room);
 });
 
-// Legal & Cookies
 const LEGAL_DOCS = {
   terms: {
     title: 'Términos y Condiciones',
@@ -1354,7 +1342,6 @@ btnCookieAccept?.addEventListener('click', () => {
   cookieBanner?.classList.add('hidden');
 });
 
-// Intro / Splash Criollo (1 vez por pestaña)
 const vzlaIntro = document.getElementById('vzla-intro');
 const introQuip = document.getElementById('intro-quip');
 const introMeterFill = document.getElementById('intro-meter-fill');
