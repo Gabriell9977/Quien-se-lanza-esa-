@@ -1,80 +1,167 @@
 # ¿Quién se lanza esa?
 
-Aplicación web multijugador en tiempo real inspirada en la cultura y el humor venezolano, pensada para reuniones, sobremesas y grupos de WhatsApp. El proyecto combina salas privadas, dinámicas de votación en vivo, comodines estratégicos, cartas anónimas y recursos visuales listos para compartirse en redes sociales.
+Aplicación web multijugador en tiempo real inspirada en el humor y la cultura venezolana. Los participantes ingresan a salas privadas mediante código o enlace de invitación, votan de forma secreta en rondas cronometradas y revelan resultados con desglose de votos, comodines tácticos y tarjetas exportables para redes sociales.
 
-Desarrollado por **Gabriel Marte** para **Sandbox Agency**.
+Desarrollado por **Gabriel Marte** · **Sadbox Agency**.
 
-## Índice
+---
 
-1. [Descripción general](#descripción-general)
-2. [Características principales](#características-principales)
-3. [Tecnologías utilizadas](#tecnologías-utilizadas)
-4. [Arquitectura del sistema](#arquitectura-del-sistema)
-5. [Estructura del repositorio](#estructura-del-repositorio)
-6. [Gestión de código y despliegue](#gestión-de-código-y-despliegue)
-7. [Modelo entidad-relación](#modelo-entidad-relación)
-8. [Privacidad, cumplimiento y derechos](#privacidad-cumplimiento-y-derechos)
+## Tabla de contenidos
 
-## Descripción general
+- [Características](#características)
+- [Stack tecnológico](#stack-tecnológico)
+- [Estructura del proyecto](#estructura-del-proyecto)
+- [Instalación y ejecución local](#instalación-y-ejecución-local)
+- [Variables de entorno](#variables-de-entorno)
+- [Arquitectura](#arquitectura)
+- [API HTTP y eventos Socket.io](#api-http-y-eventos-socketio)
+- [Seguridad y límites operativos](#seguridad-y-límites-operativos)
+- [Despliegue en Render](#despliegue-en-render)
+- [Modelo de datos](#modelo-de-datos)
+- [Privacidad, términos y contacto](#privacidad-términos-y-contacto)
 
-**¿Quién se lanza esa?** propone una experiencia social rápida y sin fricción donde los participantes ingresan con un apodo y una ficha temática para responder preguntas sobre quién del grupo protagonizaría cada situación. La propuesta prioriza la identidad local, la sincronización entre dispositivos y la viralidad orgánica mediante tarjetas de veredicto y podio.
+---
 
-## Características principales
+## Características
 
-- **Salas privadas y reconexión:** creación de mesas con códigos identificativos, enlaces invitacionales y recuperación de sesión ante microcortes o recargas del navegador.
-- **Ritmo de ronda con cierre automático:** temporizador sincronizado por mesa que resuelve la votación al agotarse el tiempo y aplica consecuencias automáticas a quienes no participan.
-- **Comodines tácticos:** mecánicas de un solo uso por partida orientadas a potenciar el voto o mitigar el impacto en el marcador.
-- **Cartas anónimas en sala:** posibilidad de aportar preguntas personalizadas durante la previa para integrar chistes internos y referencias del grupo.
-- **Reacciones en vivo:** respuestas rápidas visibles para todos los integrantes de la mesa con identificación del participante.
-- **Veredictos contextuales y acentos regionales:** selección variada de mensajes según el desenlace de la ronda y ajustes de tono regional.
-- **Tarjetas compartibles:** generación de piezas gráficas pensadas para Estados de WhatsApp y Stories.
-- **Ambientación sonora configurable:** efectos interactivos y música de fondo de inspiración criolla con controles independientes y pausa automática al cambiar de pestaña.
+- **Salas privadas en tiempo real:** creación de mesas con códigos únicos (`AREPA-XX`, `TEQUE-XX`, etc.), límite de hasta 32 jugadores por sala y enlaces directos (`/?sala=CODIGO`).
+- **Reconexión resiliente:** recuperación de sesión mediante `sessionToken` ante recargas o microcortes, con ventana de gracia de `120s` antes de retirar al jugador de la sala.
+- **Rondas con temporizador y auto-voto:** cada ronda dura `30s`; al agotarse el tiempo, el servidor asigna votos automáticos a quienes no votaron y revela el resultado.
+- **Comodines (1 uso por partida):**
+  - `⚡ x2`: duplica el peso del voto en la ronda actual.
+  - `🛡️ Escudo`: descuenta 1 punto de penalización si el jugador resulta ganador en la ronda.
+- **Cartas anónimas en sala:** los jugadores pueden añadir hasta 30 preguntas personalizadas por mesa durante la previa.
+- **Reacciones en vivo y veredictos contextuales:** reacciones flotantes sincronizadas (`😂`, `🚩`, `💀`, `🍻`, `🔥`) y frases dinámicas según margen de victoria, empate o toque regional.
+- **Audio y gráficos sin dependencias externas:** música y efectos sintetizados con **Web Audio API**, más generación de tarjetas PNG (`1080×1350`) mediante **Canvas API** listas para WhatsApp o Stories.
 
-## Tecnologías utilizadas
+---
 
-- **Entorno de ejecución:** Node.js para la coordinación del servidor y la lógica de partidas.
-- **Capa web y tiempo real:** Express y Socket.io para la entrega de la interfaz y la sincronización multijugador.
-- **Interfaz y estilos:** HTML5 y CSS3 con diseño adaptable orientado a móviles y animaciones temáticas.
-- **Lógica de cliente:** JavaScript para la navegación entre vistas, estados de partida y preferencias locales.
-- **Audio integrado:** Web Audio API para síntesis sonora sin dependencias de archivos externos.
-- **Gráficos en navegador:** Canvas API para la composición y descarga de tarjetas sociales.
+## Stack tecnológico
 
-## Arquitectura del sistema
+| Capa | Tecnología | Uso |
+| :--- | :--- | :--- |
+| Runtime | **Node.js** | Servidor HTTP y lógica de partidas en memoria |
+| Web / API | **Express `^4.21.2`** | Archivos estáticos, health check y `/api/meta` |
+| Tiempo real | **Socket.io `^4.8.1`** | Sincronización bidireccional de salas, votos y reacciones |
+| Frontend | **HTML5 / CSS3 / JS** | Interfaz *mobile-first* orientada a clases |
+| Audio y exportación | **Web Audio API + Canvas API** | Síntesis sonora y tarjetas PNG descargables |
 
-El sistema se organiza en dos bloques complementarios:
+---
 
-- **Núcleo de coordinación:** administra el ciclo de vida de las salas, el orden del mazo, la validez de las mecánicas de juego, los tiempos de ronda y la consolidación de resultados.
-- **Cliente interactivo:** gestiona la presentación de pantallas, la selección de fichas y regiones, los controles de audio, las reacciones visuales y la exportación de tarjetas.
-
-## Estructura del repositorio
+## Estructura del proyecto
 
 ```text
-.
-├── README.md
+quien-se-lanza-esa/
+├── .gitignore
 ├── package.json
-├── server.js
+├── package-lock.json
+├── README.md
+├── server.js            # Servidor Express, seguridad HTTP/WS y motor GameEngine
+├── data/
+│   └── questions.js     # Categorías, mazo base de preguntas y fichas/avatares
 └── public/
-    ├── index.html
-    ├── styles.css
-    └── app.js
+    ├── index.html       # Vistas de inicio, lobby, votación, resultados, podio y modales
+    ├── styles.css       # Sistema visual, animaciones de entrada y diseño responsive
+    └── app.js           # Cliente modular (GameApp, AudioController, ShareCardExporter, etc.)
 ```
 
-## Gestión de código y despliegue
+---
 
-- **Control de versiones:** el código fuente se gestiona y protege en **GitHub**, manteniendo la rama principal como referencia controlada para revisiones y releases.
-- **Estrategia de despliegue:** el proyecto está planteado para publicarse en **Vercel** en lo relativo a su presencia web y flujo de entrega continua; cuando la sesión requiera conexiones persistentes y coordinación continua de salas en tiempo real, el servicio de backend se monta en **Render**.
-- **Consideraciones operativas:** se recomienda mantener las variables de entorno en el panel del proveedor correspondiente y verificar que el entorno de ejecución conserve activas las conexiones bidireccionales durante las partidas.
+## Instalación y ejecución local
 
-## Modelo entidad-relación
+### Requisitos
+- **Node.js** v18 o superior (probado con Node.js v24)
+- **npm**
 
-Aunque la operación principal puede resolverse en memoria durante una sesión activa, el siguiente diagrama documenta la estructura de datos prevista para respaldos, analítica o futura persistencia en base de datos:
+### Pasos
+
+```bash
+git clone <URL_DEL_REPOSITORIO>
+cd quien-se-lanza-esa
+npm install
+npm start
+```
+
+El servidor quedará disponible por defecto en `http://localhost:3000`.
+
+---
+
+## Variables de entorno
+
+No se requiere archivo `.env` para correr en local. En producción puedes configurar:
+
+| Variable | Por defecto | Descripción |
+| :--- | :--- | :--- |
+| `PORT` | `3000` | Puerto HTTP de escucha |
+| `TRUST_PROXY_HOPS` | `1` | Saltos de proxy confiables para `X-Forwarded-For` y `X-Forwarded-Proto` |
+| `ALLOWED_HOSTS` | *auto* | Lista CSV de hosts permitidos. En local permite `localhost` / `127.0.0.1`; en Render permite `.onrender.com` |
+| `ALLOWED_ORIGINS` | *auto* | Lista CSV de orígenes permitidos para HTTP y Socket.io |
+| `RENDER_EXTERNAL_HOSTNAME` | — | Inyectada automáticamente por Render para validar el host |
+| `RENDER_EXTERNAL_URL` | — | Inyectada automáticamente por Render para validar el origen HTTPS |
+
+---
+
+## Arquitectura
+
+### Backend (`server.js`)
+- **`GameEngine`**: administra el ciclo de vida de las salas (`lobby` → `voting` → `results` → `podium`), barajado criptográfico, temporizadores de ronda y reconexión por `sessionToken`.
+- **`SocketRateLimiter`**: limita la frecuencia de eventos por socket (`30` eventos / `5s`) y creación de salas por IP (`6` salas / `60s`).
+- **`createApp()`**: configura cabeceras de seguridad, validación de `Host`/`Origin`, límite de JSON (`16kb`), estáticos y rutas `/health` y `/api/meta`.
+
+### Frontend (`public/app.js`)
+- **`GameApp`**: coordina el estado de sesión, renderizado de pantallas y comunicación con Socket.io.
+- **`StorageAdapter`**: encapsula el acceso seguro a `sessionStorage` y `localStorage`.
+- **`AudioController`**: genera efectos y música de fondo con pausa automática al cambiar de pestaña.
+- **`ShareCardExporter`**: compone y exporta tarjetas PNG de veredicto y podio.
+- **`IntroController` / `TutorialController` / `PhraseSelector`**: gestionan la bienvenida animada, el tutorial interactivo y la selección no repetitiva de frases.
+
+---
+
+## API HTTP y eventos Socket.io
+
+### Endpoints HTTP
+- `GET /health`: responde `200 OK` con `{ "ok": true, "status": "ok" }` para monitoreo y *health checks*.
+- `GET /api/meta`: devuelve `{ categories, avatars }`.
+
+### Eventos Socket.io principales
+- **Sala:** `room:create`, `room:join`, `room:leave`, `room:updateSettings`, `room:addCustomCard`, `room:state` (broadcast).
+- **Partida:** `game:start`, `game:vote`, `game:useShield`, `game:forceReveal`, `game:nextRound`, `game:playAgain`, `game:react`.
+
+---
+
+## Seguridad y límites operativos
+
+- **Cabeceras HTTP:** `Content-Security-Policy` (sin `unsafe-inline` en `script-src`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security` en HTTPS y `x-powered-by` deshabilitado.
+- **Validación de red y payloads:** verificación de `Host` y `Origin` en HTTP y WebSocket (`allowRequest`), límite de `16kb` en JSON y `64_000` bytes por mensaje en Socket.io.
+- **Control de abuso y memoria:** máximo `15` conexiones concurrentes por IP, tope de `200` salas activas en memoria y limpieza automática de salas inactivas tras `60` minutos.
+- **Integridad de sesión y juego:** reconexión validada estrictamente por `sessionToken`, generación aleatoria con `node:crypto`, sanitización de entradas de usuario y renderizado seguro con `textContent` / `replaceChildren` (sin `innerHTML` sobre datos de usuario).
+
+---
+
+## Despliegue en Render
+
+1. Crea un **Web Service** conectado a tu repositorio en GitHub.
+2. Configura:
+   - **Build Command:** `npm install`
+   - **Start Command:** `npm start`
+   - **Health Check Path:** `/health`
+3. Si usas un dominio personalizado, agrega `ALLOWED_HOSTS` y `ALLOWED_ORIGINS` en las variables de entorno del servicio.
+
+> [!NOTE]
+> Las salas se almacenan en memoria (`Map`), por lo que el servicio debe ejecutarse en **una sola instancia** (o incorporar un adaptador como Redis si se escala horizontalmente).
+
+---
+
+## Modelo de datos
+
+Representación lógica de las entidades manejadas en memoria durante una sesión activa:
 
 ```mermaid
 erDiagram
     ROOM ||--o{ PLAYER : contiene
     ROOM ||--o{ CUSTOM_CARD : incorpora
     ROOM ||--o{ ROUND : desarrolla
-    ROUND ||--|| QUESTION : evalúa
+    ROUND ||--|| QUESTION : evalua
     ROUND ||--o{ VOTE : registra
     PLAYER ||--o{ VOTE : emite
     PLAYER ||--o{ VOTE : recibe
@@ -83,14 +170,14 @@ erDiagram
     ROOM {
         string code PK
         string phase
-        string region_mode
+        string category
         int total_rounds
         int current_round
     }
 
     PLAYER {
         uuid player_id PK
-        string room_code FK
+        uuid session_token
         string name
         string avatar_id
         int score
@@ -98,42 +185,40 @@ erDiagram
     }
 
     QUESTION {
-        string question_id PK
+        string id PK
         string category
         string text
     }
 
     CUSTOM_CARD {
-        uuid card_id PK
-        string room_code FK
+        string id PK
         string text
     }
 
     ROUND {
-        uuid round_id PK
-        string room_code FK
-        string question_id FK
         int round_number
+        timestamp round_ends_at
     }
 
     VOTE {
-        uuid vote_id PK
-        uuid round_id FK
         uuid voter_id FK
         uuid target_id FK
         int weight
-        boolean automatic
+        boolean auto_voted
     }
 
     ROUND_SHIELD {
-        uuid round_id FK
         uuid player_id FK
     }
 ```
 
-## Privacidad, cumplimiento y derechos
+---
 
-- **Minimización de datos:** la dinámica se basa en apodos, fichas y referencias temporales de sesión, sin requerir registros sensibles.
-- **Avisos integrados:** la interfaz contempla información de privacidad, almacenamiento esencial y condiciones de uso.
-- **Orientación de público:** las categorías con humor más subido de tono se recomiendan para mayores de 18 años.
-- **Propiedad intelectual:** © 2026 **Sandbox Agency** · Desarrollado por **Gabriel Marte**. Todos los derechos reservados.
+## Privacidad, términos y contacto
+
+- La aplicación procesa únicamente apodos, fichas e identificadores temporales de sesión en memoria; no solicita correos, contraseñas ni ubicación.
+- Las categorías *Rumba / Curda* y *Sin Filtro* se recomiendan para mayores de 18 años.
+- Incluye avisos integrados de **Términos y Condiciones**, **Política de Privacidad** y **Cookies / Almacenamiento**.
+- **Contacto y reportes:** [gabrielmarte.750.12@gmail.com](mailto:gabrielmarte.750.12@gmail.com)
+
+© 2026 **Sadbox Agency** · Desarrollado por **Gabriel Marte**.

@@ -32,7 +32,6 @@ const CATEGORIES = {
 };
 
 const QUESTIONS = [
-  // PANAS / TRANQUI
   { category: 'panas', text: '¿Quién es más probable que diga "ya voy bajando" y ni siquiera se haya bañado?' },
   { category: 'panas', text: '¿Quién es más probable que se coma el último tequeño haciéndose el loco?' },
   { category: 'panas', text: '¿Quién es más probable que pida un Pago Móvil de $1 para completar un pasaje o un perro caliente?' },
@@ -47,8 +46,6 @@ const QUESTIONS = [
   { category: 'panas', text: '¿Quién es más probable que llegue con hambre a una casa ajena preguntando qué hay de comer?' },
   { category: 'panas', text: '¿Quién es más probable que se haga pana del perro de la casa antes que de la gente?' },
   { category: 'panas', text: '¿Quién es más probable que compre algo por Marketplace y termine estafado o regateando hasta el alma?' },
-
-  // RUMBA / CURDA
   { category: 'rumba', text: '¿Quién es más probable que diga "hoy no tomo" y termine cantando vallenato a las 4 de la mañana?' },
   { category: 'rumba', text: '¿Quién es más probable que se quede dormido en plena rumba y le hagan mil memes?' },
   { category: 'rumba', text: '¿Quién es más probable que se pierda en la discoteca y aparezca comiendo perros calientes solo?' },
@@ -61,8 +58,6 @@ const QUESTIONS = [
   { category: 'rumba', text: '¿Quién es más probable que amanezca con un ratón moral peor que el ratón físico?' },
   { category: 'rumba', text: '¿Quién es más probable que pida otra botella cuando ya todo el mundo se quiere ir a dormir?' },
   { category: 'rumba', text: '¿Quién es más probable que se haga mejor amigo de alguien en el baño de la fiesta?' },
-
-  // DOMINGO DE SOPA / FAMILIA
   { category: 'familia', text: '¿Quién es más probable que se lleve comida en un envase de mantequilla después de una reunión?' },
   { category: 'familia', text: '¿Quién es más probable que sea el favorito de la abuela aunque haga puras locuras?' },
   { category: 'familia', text: '¿Quién es más probable que saque los álbumes de fotos viejas para pasar pena ajena?' },
@@ -73,8 +68,6 @@ const QUESTIONS = [
   { category: 'familia', text: '¿Quién es más probable que mande cadenas de "buenos días" con piolines al grupo familiar?' },
   { category: 'familia', text: '¿Quién es más probable que se pelee jugando dominó o uno porque "le hicieron trampa"?' },
   { category: 'familia', text: '¿Quién es más probable que diga "en mis tiempos esto costaba dos bolívares"?' },
-
-  // CULITOS / PAREJAS
   { category: 'parejas', text: '¿Quién es más probable que vuelva con su ex aunque jure que "esta vez sí lo superó"?' },
   { category: 'parejas', text: '¿Quién es más probable que haga un trabajo de investigación del FBI con solo un nombre y una foto?' },
   { category: 'parejas', text: '¿Quién es más probable que aplique el ghosteo profesional de un día para otro?' },
@@ -85,8 +78,6 @@ const QUESTIONS = [
   { category: 'parejas', text: '¿Quién es más probable que diga "solo somos amigos" cuando todo el grupo sabe que no?' },
   { category: 'parejas', text: '¿Quién es más probable que mande indirectas por historias de Instagram?' },
   { category: 'parejas', text: '¿Quién es más probable que se case primero por puro impulso?' },
-
-  // SIN FILTRO / PICANTE
   { category: 'picante', text: '¿Quién es más probable que tenga una cuenta falsa (finsta) solo para ver historias sin que lo cachen?' },
   { category: 'picante', text: '¿Quién es más probable que mienta en su currículum diciendo que habla inglés avanzado?' },
   { category: 'picante', text: '¿Quién es más probable que se haya metido en un peo por hablar mal de alguien en el chat equivocado?' },

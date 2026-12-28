@@ -29,7 +29,6 @@ body {
   position: relative;
 }
 
-/* Fondo tricolor horizontal difuminado + marco verdecito */
 .vzla-backdrop {
   position: fixed;
   inset: 0;
@@ -212,7 +211,6 @@ input[type="text"]:focus { border-color: var(--yellow); background: rgba(10, 14,
 
 .wait-banner { text-align: center; padding: 14px; border-radius: 12px; background: var(--card-inner); border: 2px dashed rgba(255, 255, 255, 0.22); color: var(--ink-muted); font-weight: 700; font-size: 0.92rem; }
 
-/* Playing card */
 .playing-card { padding: 26px 22px; }
 .card-corner { position: absolute; font-size: 0.9rem; color: var(--coral); font-weight: 800; }
 .card-corner.top-left { top: 9px; left: 11px; }
@@ -245,7 +243,6 @@ input[type="text"]:focus { border-color: var(--yellow); background: rgba(10, 14,
 .vote-btn.selected { background: rgba(16, 185, 129, 0.25); border-color: var(--green); transform: translateY(-2px); }
 .vote-btn .left { display: flex; align-items: center; gap: 10px; }
 
-/* Reacciones rápidas y flotantes */
 .reactions-bar { display: flex; justify-content: center; gap: 8px; margin-top: 14px; }
 .react-btn {
   width: 44px; height: 40px; border-radius: 999px; border: 1.5px solid rgba(255, 255, 255, 0.22);
@@ -265,7 +262,6 @@ input[type="text"]:focus { border-color: var(--yellow); background: rgba(10, 14,
   100% { opacity: 0; transform: translateY(-72vh) scale(1.35) rotate(12deg); }
 }
 
-/* Results & Burro */
 .results-hero { text-align: center; }
 .winner-box { margin: 14px 0 10px; }
 .burro-stage { display: flex; flex-direction: column; align-items: center; margin-bottom: 12px; }
@@ -299,7 +295,6 @@ input[type="text"]:focus { border-color: var(--yellow); background: rgba(10, 14,
 .chisme-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .chisme-item { font-size: 0.88rem; font-weight: 600; padding: 9px 12px; border-radius: 10px; background: var(--card-inner); border: 1px solid rgba(255, 255, 255, 0.16); }
 
-/* Podium & Badges */
 .podium-card { text-align: center; }
 .podium-card h2 { margin: 10px 0 12px; font-size: 1.6rem; }
 .podium-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 14px; }
@@ -319,7 +314,6 @@ input[type="text"]:focus { border-color: var(--yellow); background: rgba(10, 14,
   font-weight: 700; font-size: 0.9rem; z-index: 60; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
 }
 
-/* Legal & Cookies */
 .legal-footer { margin-top: 24px; padding: 14px 16px; border-radius: 14px; background: rgba(15, 20, 36, 0.72); backdrop-filter: blur(12px); border: 1.5px solid rgba(255, 255, 255, 0.16); text-align: center; font-size: 0.78rem; color: var(--ink-muted); }
 .footer-note { margin: 0 0 8px; font-weight: 600; }
 .legal-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; align-items: center; }
@@ -337,7 +331,6 @@ input[type="text"]:focus { border-color: var(--yellow); background: rgba(10, 14,
 .modal-body h4 { margin: 14px 0 6px; font-family: 'Bricolage Grotesque', sans-serif; font-size: 1rem; color: var(--ink); }
 .modal-body p { margin: 0 0 10px; color: var(--ink-muted); }
 
-/* Splash / Intro Criolla */
 .vzla-intro { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 20px; background: radial-gradient(circle at 50% 25%, rgba(245, 183, 0, 0.35), transparent 55%), linear-gradient(165deg, #0b1020 0%, #101b3d 48%, #2a0c18 100%); transition: opacity 0.45s ease, transform 0.45s ease, visibility 0.45s ease; }
 .vzla-intro.is-leaving { opacity: 0; transform: scale(1.05); visibility: hidden; pointer-events: none; }
 .intro-skip { position: fixed; top: 18px; right: 18px; background: rgba(255, 255, 255, 0.14); color: #fff; border: 1.5px solid rgba(255, 255, 255, 0.32); border-radius: 999px; padding: 8px 14px; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 0.85rem; cursor: pointer; }
@@ -378,7 +371,6 @@ input[type="text"]:focus { border-color: var(--yellow); background: rgba(10, 14,
   .vzla-intro *, .floating-react { animation: none !important; transition: none !important; }
 }
 
-/* Mini tutorial opcional post-intro */
 .tutorial-card { max-width: 480px; }
 .tutorial-step-box {
   background: var(--card-inner);

@@ -1,15 +1,12 @@
-const socket = io({
-  reconnection: true,
-  reconnectionAttempts: Infinity,
-  reconnectionDelay: 600,
-  reconnectionDelayMax: 3000
-});
-
-const SESSION_STORAGE_KEY = 'qle_session_v1';
-const INTRO_SEEN_KEY = 'qle_vzla_intro_seen_v1';
-const TUTORIAL_SKIP_KEY = 'qle_tutorial_skip_v1';
-const SOUND_PREF_KEY = 'qle_sound_enabled_v1';
-const MUSIC_PREF_KEY = 'qle_music_enabled_v1';
+const STORAGE_KEYS = {
+  session: 'qle_session_v1',
+  introSeen: 'qle_vzla_intro_seen_v1',
+  tutorialSkip: 'qle_tutorial_skip_v1',
+  soundEnabled: 'qle_sound_enabled_v1',
+  musicEnabled: 'qle_music_enabled_v1',
+  region: 'qle_region_v1',
+  cookieNotice: 'qle_cookie_notice_ok'
+};
 
 const GUEST_NAMES = ['El Chamo', 'La Gocha', 'El Maracucho', 'La Catira', 'El Pana', 'La Dura', 'El Tigre', 'La Reina'];
 
@@ -86,26 +83,11 @@ const VERDICT_POOLS = {
 };
 
 const REGION_QUIPS = {
-  general: {
-    heavy: ['¡JAJAJA! ¡Burro rayado!', '¡Iii-aaa! ¡Te quemaron en vivo!', '¡Puro chisme pero es verdad!'],
-    suffix: ''
-  },
-  ccs: {
-    heavy: ['¡Qué molleja, mi pana!', '¡Te dejaron en el piso en Sabana Grande!', '¡Puro cuento pero te rayaron!'],
-    suffix: ' · Modo Caracas'
-  },
-  mcbo: {
-    heavy: ['¡Vergación, te quemaron!', '¡Qué vaina tan cómico, chamo!', '¡Ni el Puente te salva!'],
-    suffix: ' · Modo Maracaibo'
-  },
-  andes: {
-    heavy: ['¡Chévere, pero te tocó!', '¡Qué locura, compadre!', '¡De páramo a candela!'],
-    suffix: ' · Modo Andes'
-  },
-  oriente: {
-    heavy: ['¡Epa, te agarraron frío!', '¡Sabroso chisme, primo!', '¡Directo a la playa quemado!'],
-    suffix: ' · Modo Oriente'
-  }
+  general: { heavy: ['¡JAJAJA! ¡Burro rayado!', '¡Iii-aaa! ¡Te quemaron en vivo!', '¡Puro chisme pero es verdad!'], suffix: '' },
+  ccs: { heavy: ['¡Qué molleja, mi pana!', '¡Te dejaron en el piso en Sabana Grande!', '¡Puro cuento pero te rayaron!'], suffix: ' · Modo Caracas' },
+  mcbo: { heavy: ['¡Vergación, te quemaron!', '¡Qué vaina tan cómico, chamo!', '¡Ni el Puente te salva!'], suffix: ' · Modo Maracaibo' },
+  andes: { heavy: ['¡Chévere, pero te tocó!', '¡Qué locura, compadre!', '¡De páramo a candela!'], suffix: ' · Modo Andes' },
+  oriente: { heavy: ['¡Epa, te agarraron frío!', '¡Sabroso chisme, primo!', '¡Directo a la playa quemado!'], suffix: ' · Modo Oriente' }
 };
 
 const TUTORIAL_STEPS = [
@@ -119,64 +101,172 @@ const TUTORIAL_STEPS = [
   },
   {
     title: '3. Chisme, podio y tarjetas',
-    body: 'Al cerrar la ronda se revela quién señaló a quién, se suman puntos al podio y puedes descargar una tarjeta PNG lista para Estados o Stories.'
+    body: 'Al cerrar la ronda se revela quién señaló a quién, se suman puntos al podio y puedes descargar una tarjeta lista para Estados o Stories.'
   }
 ];
 
-const lastPhraseByContext = {};
+const INTRO_QUIPS = [
+  'Calentando el budare y armando el chisme…',
+  'Verificando si alguien trajo efectivo o puro Pago Móvil…',
+  'Afilando los tequeños para rayar al grupo…',
+  '¡Listo, mi pana! Ya se prendió esta vaina.'
+];
 
-function pickContextualPhrase(contextKey, name = '') {
-  const pool = VERDICT_POOLS[contextKey] || VERDICT_POOLS.single;
-  const lastUsed = lastPhraseByContext[contextKey];
-  const candidates = pool.length > 1 ? pool.filter((item) => item !== lastUsed) : pool;
-  const chosen = candidates[Math.floor(Math.random() * candidates.length)];
-  lastPhraseByContext[contextKey] = chosen;
-  return chosen.replace(/\{name\}/g, name);
+const LEGAL_DOCS = {
+  terms: {
+    title: 'Términos y Condiciones',
+    sections: [
+      {
+        heading: '1. Titularidad y naturaleza del servicio',
+        body: '¿Quién se lanza esa? es una aplicación web recreativa y gratuita desarrollada por Gabriel Marte para Sadbox Agency.'
+      },
+      {
+        heading: '2. Edad recomendada',
+        body: 'Las categorías Rumba / Curda y Sin Filtro contienen humor adulto y situaciones de fiesta, por lo que se recomiendan para mayores de 18 años.'
+      },
+      {
+        heading: '3. Contenido generado por los usuarios',
+        body: 'Cada participante es el único responsable de los apodos y las cartas anónimas que introduce en su sala. La plataforma no modera previamente ni se responsabiliza por textos creados por los jugadores dentro de mesas privadas.'
+      },
+      {
+        heading: '4. Exención de responsabilidad y marcas',
+        body: 'El servicio se ofrece tal cual ("as is"), sin garantía de disponibilidad continua o ininterrumpida. Las marcas, nombres comerciales o referencias culturales mencionadas con fines humorísticos (como TikTok, WhatsApp, Instagram, Google Maps, Pago Móvil, entre otras) pertenecen a sus respectivos propietarios.'
+      },
+      {
+        heading: '5. Reportes y contacto',
+        body: 'Para reportar uso indebido o realizar consultas sobre estos términos, puedes escribir a gabrielmarte.750.12@gmail.com.'
+      }
+    ]
+  },
+  privacy: {
+    title: 'Política de Privacidad',
+    sections: [
+      {
+        heading: '1. Responsable del tratamiento',
+        body: 'Esta aplicación es operada por Gabriel Marte (Sadbox Agency). Contacto directo: gabrielmarte.750.12@gmail.com.'
+      },
+      {
+        heading: '2. Datos mínimos de sesión',
+        body: 'Únicamente procesamos el apodo, la ficha seleccionada y un identificador temporal de sesión para sincronizar la sala en tiempo real. No solicitamos correo electrónico, teléfono ni contraseña.'
+      },
+      {
+        heading: '3. Retención y terceros',
+        body: 'Los datos de partida (apodos, cartas personalizadas, votos y puntajes) permanecen en memoria solo mientras la sala está activa y se descartan al cerrarse o expirar por inactividad. No vendemos ni cedemos datos a terceros.'
+      },
+      {
+        heading: '4. Derechos de privacidad',
+        body: 'Si deseas realizar alguna solicitud o consulta sobre privacidad, puedes escribirnos a gabrielmarte.750.12@gmail.com.'
+      }
+    ]
+  },
+  cookies: {
+    title: 'Política de Cookies y Almacenamiento',
+    sections: [
+      {
+        heading: '1. Almacenamiento técnico esencial',
+        body: 'Utilizamos almacenamiento local del navegador (sessionStorage y localStorage) exclusivamente para reconexión temporal a tu sala, preferencias de audio/música, toque regional y registro de aceptación de este aviso.'
+      },
+      {
+        heading: '2. Sin rastreo publicitario',
+        body: 'La comunicación en vivo se realiza mediante WebSockets (Socket.io) sin instalar cookies de seguimiento comercial ni publicidad de terceros.'
+      }
+    ]
+  }
+};
+
+function createEl(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
 }
 
-function loadSavedSession() {
-  try {
-    const raw = sessionStorage.getItem(SESSION_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
+class StorageAdapter {
+  readJson(key) {
+    try {
+      const raw = sessionStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  writeJson(key, value) {
+    try {
+      sessionStorage.setItem(key, JSON.stringify(value));
+    } catch {}
+  }
+
+  removeSession(key) {
+    try {
+      sessionStorage.removeItem(key);
+    } catch {}
+  }
+
+  readFlag(key, useSession = false) {
+    try {
+      return (useSession ? sessionStorage : localStorage).getItem(key);
+    } catch {
+      return null;
+    }
+  }
+
+  writeFlag(key, value, useSession = false) {
+    try {
+      (useSession ? sessionStorage : localStorage).setItem(key, value);
+    } catch {}
   }
 }
 
-function saveSession(data) {
-  try {
-    const prev = loadSavedSession() || {};
-    sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ ...prev, ...data }));
-  } catch {}
+class PhraseSelector {
+  constructor(pools) {
+    this.pools = pools;
+    this.lastByContext = {};
+  }
+
+  pick(contextKey, name = '') {
+    const pool = this.pools[contextKey] || this.pools.single;
+    const lastUsed = this.lastByContext[contextKey];
+    const candidates = pool.length > 1 ? pool.filter((item) => item !== lastUsed) : pool;
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+    this.lastByContext[contextKey] = chosen;
+    return chosen.replace(/\{name\}/g, String(name || ''));
+  }
 }
 
-function clearSavedSession() {
-  try {
-    sessionStorage.removeItem(SESSION_STORAGE_KEY);
-  } catch {}
-}
+class AudioController {
+  constructor(storage) {
+    this.storage = storage;
+    this.soundEnabled = storage.readFlag(STORAGE_KEYS.soundEnabled) !== '0';
+    this.musicEnabled = storage.readFlag(STORAGE_KEYS.musicEnabled) !== '0';
+    this.ctx = null;
+    this.timerId = null;
+    this.watchdogId = null;
+    this.step = 0;
+    this.bars = [
+      [293.66, 369.99, 440.0],
+      [293.66, 369.99, 587.33],
+      [220.0, 277.18, 329.63],
+      [220.0, 329.63, 440.0],
+      [196.0, 246.94, 293.66],
+      [293.66, 369.99, 440.0]
+    ];
+    this.bass = [146.83, 146.83, 110.0, 110.0, 98.0, 146.83];
+  }
 
-const soundEngine = {
-  enabled: localStorage.getItem(SOUND_PREF_KEY) !== '0',
-  ctx: null,
-  ensureCtx() {
+  ensureContext() {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return null;
-    if (!this.ctx || this.ctx.state === 'closed') {
-      this.ctx = new AudioCtx();
-    }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
+    if (!this.ctx || this.ctx.state === 'closed') this.ctx = new AudioCtx();
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     return this.ctx;
-  },
-  ensure() {
-    if (!this.enabled) return null;
-    return this.ensureCtx();
-  },
+  }
+
   tone(freq, duration = 0.14, type = 'triangle', delay = 0, gainPeak = 0.12) {
-    const ctx = this.ensure();
+    if (!this.soundEnabled) return;
+    const ctx = this.ensureContext();
     if (!ctx) return;
+
     const now = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -189,39 +279,20 @@ const soundEngine = {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + duration + 0.02);
-  },
-  vote() { this.tone(587, 0.11, 'sine', 0, 0.1); },
-  verdict() {
+  }
+
+  playVote() { this.tone(587, 0.11, 'sine', 0, 0.1); }
+  playReact() { this.tone(780, 0.08, 'sine', 0, 0.07); }
+  playVerdict() {
     this.tone(440, 0.12, 'triangle', 0, 0.12);
     this.tone(554, 0.12, 'triangle', 0.11, 0.12);
     this.tone(659, 0.24, 'triangle', 0.22, 0.14);
-  },
-  react() { this.tone(780, 0.08, 'sine', 0, 0.07); }
-};
-
-const musicEngine = {
-  enabled: localStorage.getItem(MUSIC_PREF_KEY) !== '0',
-  timerId: null,
-  watchdogId: null,
-  step: 0,
-  bars: [
-    [293.66, 369.99, 440.0],
-    [293.66, 369.99, 587.33],
-    [220.0, 277.18, 329.63],
-    [220.0, 329.63, 440.0],
-    [196.0, 246.94, 293.66],
-    [293.66, 369.99, 440.0]
-  ],
-  bass: [146.83, 146.83, 110.0, 110.0, 98.0, 146.83],
+  }
 
   playBeat() {
-    if (!this.enabled || document.hidden) return;
-    const ctx = soundEngine.ensureCtx();
-    if (!ctx) return;
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
-      return;
-    }
+    if (!this.musicEnabled || document.hidden) return;
+    const ctx = this.ensureContext();
+    if (!ctx || ctx.state === 'suspended') return;
 
     const now = ctx.currentTime;
     const barIdx = Math.floor(this.step / 6) % this.bars.length;
@@ -277,1211 +348,1210 @@ const musicEngine = {
     noise.start(now);
 
     this.step = (this.step + 1) % 60000;
-  },
+  }
 
-  start() {
-    if (!this.enabled || document.hidden) return;
-    const ctx = soundEngine.ensureCtx();
-    if (ctx && ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
-    }
+  startMusic() {
+    if (!this.musicEnabled || document.hidden) return;
+    this.ensureContext();
     if (!this.timerId) {
       this.playBeat();
       this.timerId = setInterval(() => this.playBeat(), 210);
     }
     if (!this.watchdogId) {
       this.watchdogId = setInterval(() => {
-        if (!this.enabled || document.hidden) return;
-        const c = soundEngine.ctx;
-        if (c && c.state === 'suspended') c.resume().catch(() => {});
-        if (!this.timerId) {
-          this.timerId = setInterval(() => this.playBeat(), 210);
-        }
+        if (!this.musicEnabled || document.hidden) return;
+        if (this.ctx?.state === 'suspended') this.ctx.resume().catch(() => {});
+        if (!this.timerId) this.timerId = setInterval(() => this.playBeat(), 210);
       }, 2500);
     }
-  },
+  }
 
-  stop() {
+  stopMusic() {
     if (this.timerId) {
       clearInterval(this.timerId);
       this.timerId = null;
     }
-  },
-
-  toggle() {
-    this.enabled = !this.enabled;
-    localStorage.setItem(MUSIC_PREF_KEY, this.enabled ? '1' : '0');
-    if (this.enabled) this.start();
-    else this.stop();
-    return this.enabled;
   }
-};
 
-function unlockAudioOnGesture() {
-  const ctx = soundEngine.ensureCtx();
-  if (ctx && ctx.state === 'suspended') {
-    ctx.resume().catch(() => {});
+  toggleMusic() {
+    this.musicEnabled = !this.musicEnabled;
+    this.storage.writeFlag(STORAGE_KEYS.musicEnabled, this.musicEnabled ? '1' : '0');
+    if (this.musicEnabled) this.startMusic();
+    else this.stopMusic();
+    return this.musicEnabled;
   }
-  if (musicEngine.enabled && !document.hidden) {
-    musicEngine.start();
+
+  toggleSound() {
+    this.soundEnabled = !this.soundEnabled;
+    this.storage.writeFlag(STORAGE_KEYS.soundEnabled, this.soundEnabled ? '1' : '0');
+    return this.soundEnabled;
   }
 }
 
-['pointerdown', 'keydown', 'touchstart'].forEach((ev) => {
-  window.addEventListener(ev, unlockAudioOnGesture, { passive: true });
-});
-
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) musicEngine.stop();
-  else if (musicEngine.enabled) musicEngine.start();
-});
-
-const state = {
-  playerId: null,
-  sessionToken: null,
-  selectedAvatar: null,
-  selectedVoteId: null,
-  region: localStorage.getItem('qle_region_v1') || 'general',
-  customCards: [],
-  powerups: { doubleUsed: false, doubleArmed: false, shieldUsed: false, shieldArmed: false },
-  roundTimerSec: 30,
-  roundTimerId: null,
-  lastReactAt: 0,
-  meta: { categories: {}, avatars: [] },
-  room: null
-};
-
-const screens = {
-  home: document.getElementById('screen-home'),
-  lobby: document.getElementById('screen-lobby'),
-  voting: document.getElementById('screen-voting'),
-  results: document.getElementById('screen-results'),
-  podium: document.getElementById('screen-podium')
-};
-
-const els = {
-  btnOpenTutorial: document.getElementById('btn-open-tutorial'),
-  btnToggleMusic: document.getElementById('btn-toggle-music'),
-  btnToggleSound: document.getElementById('btn-toggle-sound'),
-  reactionLayer: document.getElementById('reaction-layer'),
-  topbarActions: document.getElementById('topbar-actions'),
-  roomPillCode: document.getElementById('room-pill-code'),
-  btnLeaveRoom: document.getElementById('btn-leave-room'),
-  toast: document.getElementById('toast'),
-  playerName: document.getElementById('player-name'),
-  avatarPicker: document.getElementById('avatar-picker'),
-  btnCreateRoom: document.getElementById('btn-create-room'),
-  roomCodeInput: document.getElementById('room-code-input'),
-  btnJoinRoom: document.getElementById('btn-join-room'),
-  lobbyCode: document.getElementById('lobby-code'),
-  btnCopyLink: document.getElementById('btn-copy-link'),
-  lobbyPlayerCount: document.getElementById('lobby-player-count'),
-  lobbyPlayers: document.getElementById('lobby-players'),
-  regionSelector: document.getElementById('region-selector'),
-  categorySelector: document.getElementById('category-selector'),
-  roundsSelector: document.getElementById('rounds-selector'),
-  customCardInput: document.getElementById('custom-card-input'),
-  btnAddCustomCard: document.getElementById('btn-add-custom-card'),
-  customCardsCount: document.getElementById('custom-cards-count'),
-  lobbyHostControls: document.getElementById('lobby-host-controls'),
-  lobbyGuestWait: document.getElementById('lobby-guest-wait'),
-  btnStartGame: document.getElementById('btn-start-game'),
-  votingRoundBadge: document.getElementById('voting-round-badge'),
-  votingCategoryBadge: document.getElementById('voting-category-badge'),
-  votingTimerBadge: document.getElementById('voting-timer-badge'),
-  votingQuestionText: document.getElementById('voting-question-text'),
-  voteProgressFill: document.getElementById('vote-progress-fill'),
-  voteProgressLabel: document.getElementById('vote-progress-label'),
-  votingPromptTitle: document.getElementById('voting-prompt-title'),
-  btnPowerDouble: document.getElementById('btn-power-double'),
-  btnPowerShield: document.getElementById('btn-power-shield'),
-  votingPlayers: document.getElementById('voting-players'),
-  votingHostControls: document.getElementById('voting-host-controls'),
-  btnForceReveal: document.getElementById('btn-force-reveal'),
-  resultsWinnerBox: document.getElementById('results-winner-box'),
-  resultsQuestionRecap: document.getElementById('results-question-recap'),
-  resultsBars: document.getElementById('results-bars'),
-  resultsChisme: document.getElementById('results-chisme'),
-  btnShareRoundCard: document.getElementById('btn-share-round-card'),
-  resultsHostControls: document.getElementById('results-host-controls'),
-  resultsGuestWait: document.getElementById('results-guest-wait'),
-  btnNextRound: document.getElementById('btn-next-round'),
-  podiumBadges: document.getElementById('podium-badges'),
-  podiumList: document.getElementById('podium-list'),
-  btnSharePodiumCard: document.getElementById('btn-share-podium-card'),
-  podiumHostControls: document.getElementById('podium-host-controls'),
-  podiumGuestWait: document.getElementById('podium-guest-wait'),
-  btnPlayAgain: document.getElementById('btn-play-again')
-};
-
-function syncMusicButton() {
-  if (!els.btnToggleMusic) return;
-  els.btnToggleMusic.textContent = musicEngine.enabled ? '🎵' : '🔇';
-  els.btnToggleMusic.classList.toggle('is-music-on', musicEngine.enabled);
-  els.btnToggleMusic.setAttribute('aria-pressed', String(musicEngine.enabled));
-}
-
-function syncSoundButton() {
-  if (!els.btnToggleSound) return;
-  els.btnToggleSound.textContent = soundEngine.enabled ? '🔊' : '🔇';
-  els.btnToggleSound.setAttribute('aria-pressed', String(soundEngine.enabled));
-}
-
-els.btnToggleMusic?.addEventListener('click', () => {
-  const on = musicEngine.toggle();
-  syncMusicButton();
-  showToast(on ? 'Música criolla activada 🎵' : 'Música de fondo apagada');
-});
-
-els.btnToggleSound?.addEventListener('click', () => {
-  soundEngine.enabled = !soundEngine.enabled;
-  localStorage.setItem(SOUND_PREF_KEY, soundEngine.enabled ? '1' : '0');
-  syncSoundButton();
-  showToast(soundEngine.enabled ? 'Efectos de sonido activados 🔊' : 'Efectos silenciados 🔇');
-});
-
-let toastTimer = null;
-function showToast(msg) {
-  els.toast.textContent = msg;
-  els.toast.classList.remove('hidden');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => els.toast.classList.add('hidden'), 2800);
-}
-
-function showScreen(name) {
-  Object.entries(screens).forEach(([key, el]) => {
-    el.classList.toggle('active', key === name);
-  });
-}
-
-function getEffectivePlayerName() {
-  const raw = els.playerName.value.trim();
-  if (raw) return raw;
-  const pick = GUEST_NAMES[Math.floor(Math.random() * GUEST_NAMES.length)];
-  els.playerName.value = pick;
-  return pick;
-}
-
-function spawnFloatingReaction(emoji, playerName = '', avatar = '') {
-  if (!els.reactionLayer) return;
-  const el = document.createElement('div');
-  el.className = 'floating-react';
-  el.style.left = `${12 + Math.random() * 76}%`;
-
-  const emoSpan = document.createElement('span');
-  emoSpan.textContent = emoji;
-  el.appendChild(emoSpan);
-
-  if (playerName) {
-    const tag = document.createElement('small');
-    tag.style.display = 'block';
-    tag.style.fontSize = '0.72rem';
-    tag.style.fontWeight = '800';
-    tag.style.textAlign = 'center';
-    tag.style.background = 'rgba(12, 16, 29, 0.88)';
-    tag.style.color = '#f5b700';
-    tag.style.padding = '2px 7px';
-    tag.style.borderRadius = '999px';
-    tag.style.border = '1px solid rgba(245, 183, 0, 0.5)';
-    tag.textContent = `${avatar ? `${avatar} ` : ''}${playerName}`;
-    el.appendChild(tag);
-  }
-
-  els.reactionLayer.appendChild(el);
-  soundEngine.react();
-  setTimeout(() => el.remove(), 2400);
-}
-
-document.querySelectorAll('.react-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const now = Date.now();
-    if (now - state.lastReactAt < 450) return;
-    state.lastReactAt = now;
-
-    const emoji = btn.dataset.react;
-    if (!state.room?.code) {
-      const myName = els.playerName.value.trim() || 'Tú';
-      spawnFloatingReaction(emoji, myName, state.selectedAvatar?.emoji || '');
-      return;
+class ShareCardExporter {
+  truncateToWidth(ctx, text, maxWidth) {
+    const clean = String(text || '').trim();
+    if (ctx.measureText(clean).width <= maxWidth) return clean;
+    let cut = clean;
+    while (cut.length > 1 && ctx.measureText(`${cut}…`).width > maxWidth) {
+      cut = cut.slice(0, -1).trimEnd();
     }
-    socket.emit('game:react', { emoji });
-  });
-});
-
-socket.on('game:react', ({ emoji, playerName, avatar }) => {
-  if (!emoji) return;
-  spawnFloatingReaction(emoji, playerName || '', avatar || '');
-  if (playerName) showToast(`${avatar ? `${avatar} ` : ''}${playerName} lanzó ${emoji}`);
-});
-
-function syncRoundTimer(room) {
-  clearInterval(state.roundTimerId);
-  const update = () => {
-    const endsAt = state.room?.roundEndsAt ?? room?.roundEndsAt;
-    const sec = endsAt ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : 30;
-    state.roundTimerSec = sec;
-    els.votingTimerBadge.textContent = `⏱️ ${sec}s`;
-    if (sec <= 0) clearInterval(state.roundTimerId);
-  };
-  update();
-  state.roundTimerId = setInterval(update, 250);
-}
-
-function attemptSessionReconnect(saved) {
-  if (!saved?.code || !saved?.sessionToken) return;
-  socket.emit('room:join', {
-    code: saved.code,
-    name: saved.name || 'Jugador',
-    playerId: saved.playerId || null,
-    sessionToken: saved.sessionToken
-  }, (res) => {
-    if (res?.ok) {
-      state.playerId = res.playerId;
-      state.sessionToken = res.sessionToken;
-      state.selectedAvatar = res.avatar || state.selectedAvatar;
-      if (res.name && els.playerName) els.playerName.value = res.name;
-      state.powerups.doubleUsed = Boolean(res.usedDouble);
-      state.powerups.shieldArmed = Boolean(res.hasShield);
-      state.powerups.shieldUsed = Boolean(res.hasShield);
-      state.selectedVoteId = res.votedTargetId || null;
-      saveSession({
-        code: res.code,
-        playerId: res.playerId,
-        sessionToken: res.sessionToken,
-        name: res.name,
-        avatar: res.avatar
-      });
-      renderAvatarPicker();
-      if (musicEngine.enabled) musicEngine.start();
-      showToast('Reconectado a tu mesa con tu progreso 🔥');
-    } else if (res?.error) {
-      clearSavedSession();
-    }
-  });
-}
-
-async function initMeta() {
-  syncMusicButton();
-  syncSoundButton();
-  const res = await fetch('/api/meta');
-  state.meta = await res.json();
-
-  const saved = loadSavedSession();
-  state.selectedAvatar = saved?.avatar || state.meta.avatars[0];
-  if (saved?.name && els.playerName && !els.playerName.value) {
-    els.playerName.value = saved.name;
+    return `${cut}…`;
   }
 
-  renderAvatarPicker();
-  syncRegionButtons();
+  wrapText(ctx, text, maxWidth, maxLines) {
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
 
-  const params = new URLSearchParams(window.location.search);
-  const sala = params.get('sala');
-  if (sala) els.roomCodeInput.value = sala.toUpperCase();
+    const lines = [];
+    let current = '';
 
-  if (saved?.code && saved?.sessionToken) {
-    if (socket.connected) attemptSessionReconnect(saved);
-    else socket.once('connect', () => attemptSessionReconnect(loadSavedSession()));
-  }
-}
-
-socket.on('connect', () => {
-  const saved = loadSavedSession();
-  if (saved?.code && saved?.sessionToken && (!state.room || state.room.code !== saved.code)) {
-    attemptSessionReconnect(saved);
-  }
-  if (musicEngine.enabled) musicEngine.start();
-});
-
-function renderAvatarPicker() {
-  els.avatarPicker.innerHTML = '';
-  state.meta.avatars.forEach((av) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `avatar-btn ${state.selectedAvatar?.id === av.id ? 'selected' : ''}`;
-    btn.innerHTML = `<span class="emoji">${av.emoji}</span><span class="label">${av.label}</span>`;
-    btn.addEventListener('click', () => {
-      state.selectedAvatar = av;
-      renderAvatarPicker();
-    });
-    els.avatarPicker.appendChild(btn);
-  });
-}
-
-function syncRegionButtons() {
-  els.regionSelector?.querySelectorAll('.pill-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.region === state.region);
-  });
-}
-
-els.regionSelector?.querySelectorAll('.pill-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    state.region = btn.dataset.region;
-    localStorage.setItem('qle_region_v1', state.region);
-    syncRegionButtons();
-    showToast(`Toque regional: ${btn.textContent}`);
-  });
-});
-
-els.btnAddCustomCard?.addEventListener('click', () => {
-  const text = els.customCardInput.value.trim();
-  if (text.length < 8) {
-    showToast('Escribe una carta un poquito más larga.');
-    return;
-  }
-  state.customCards.push(text);
-  els.customCardsCount.textContent = String(state.customCards.length);
-  els.customCardInput.value = '';
-  socket.emit('room:addCustomCard', { text });
-  showToast('¡Carta anónima añadida al mazo! 🃏');
-});
-
-function isHost() {
-  return Boolean(state.room && state.playerId && state.room.hostId === state.playerId);
-}
-
-function renderLobby(room) {
-  els.lobbyCode.textContent = room.code;
-  els.lobbyPlayerCount.textContent = room.players.length;
-  els.customCardsCount.textContent = String(room.customCardsCount ?? state.customCards.length);
-
-  els.lobbyPlayers.innerHTML = '';
-  room.players.forEach((p) => {
-    const chip = document.createElement('div');
-    chip.className = 'player-chip';
-    const isMe = p.id === state.playerId;
-    const suffix = p.connected === false ? ' (reconectando...)' : '';
-    const label = isMe ? `${p.name} (Tú)${suffix}` : `${p.name}${suffix}`;
-    chip.innerHTML = `<span class="avatar-emo">${p.avatar?.emoji || '🫓'}</span><span>${label}</span>`;
-    if (p.id === room.hostId) {
-      chip.innerHTML += '<span class="host-crown" title="Anfitrión">👑</span>';
-    }
-    els.lobbyPlayers.appendChild(chip);
-  });
-
-  const host = isHost();
-  const catOptions = [
-    { id: 'all', name: '¡De todo un poco!', emoji: '🎲', description: 'Mezcla todas las categorías' },
-    ...Object.values(state.meta.categories)
-  ];
-
-  els.categorySelector.innerHTML = '';
-  catOptions.forEach((cat) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `cat-btn ${room.settings.category === cat.id ? 'active' : ''}`;
-    btn.innerHTML = `<span class="cat-title">${cat.emoji} ${cat.name}</span><span class="cat-desc">${cat.description}</span>`;
-    if (host) {
-      btn.addEventListener('click', () => socket.emit('room:updateSettings', { category: cat.id }));
-    }
-    els.categorySelector.appendChild(btn);
-  });
-
-  els.roundsSelector.querySelectorAll('.pill-btn').forEach((btn) => {
-    const val = Number(btn.dataset.rounds);
-    btn.classList.toggle('active', room.settings.totalRounds === val);
-    btn.disabled = !host;
-  });
-
-  els.lobbyHostControls.classList.toggle('hidden', !host);
-  els.lobbyGuestWait.classList.toggle('hidden', host);
-  els.btnStartGame.disabled = room.players.length < 2;
-}
-
-function renderVoting(room) {
-  const host = isHost();
-  const q = room.currentQuestion;
-  const catInfo = state.meta.categories[q?.category] || { emoji: '🎲', name: 'Criollo' };
-
-  els.votingRoundBadge.textContent = `Ronda ${room.currentRound} de ${room.totalRounds}`;
-  els.votingCategoryBadge.textContent = `${catInfo.emoji} ${catInfo.name}`;
-  els.votingQuestionText.textContent = q?.text || '';
-
-  const total = room.players.filter((p) => p.connected !== false).length || room.players.length;
-  const voted = room.votedCount;
-  const pct = total > 0 ? Math.round((voted / total) * 100) : 0;
-  els.voteProgressFill.style.width = `${pct}%`;
-  els.voteProgressLabel.textContent = `${voted} de ${total} panas ya votaron`;
-
-  const me = room.players.find((p) => p.id === state.playerId);
-  const doubleUsed = Boolean(me?.usedDouble ?? state.powerups.doubleUsed);
-  const shieldUsed = Boolean(me?.hasShield ?? state.powerups.shieldUsed);
-
-  els.btnPowerDouble.disabled = doubleUsed;
-  els.btnPowerDouble.classList.toggle('is-active', state.powerups.doubleArmed);
-  els.btnPowerShield.disabled = shieldUsed;
-  els.btnPowerShield.classList.toggle('is-active', state.powerups.shieldArmed || Boolean(me?.hasShield));
-
-  els.votingPromptTitle.textContent = me?.hasVoted
-    ? '¡Voto listo! Puedes cambiarlo antes de que cierren:'
-    : '¿Por quién votas?';
-
-  els.votingPlayers.innerHTML = '';
-  room.players.forEach((p) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `vote-btn ${state.selectedVoteId === p.id ? 'selected' : ''}`;
-    const label = p.id === state.playerId ? `${p.name} (Yo)` : p.name;
-    const status = state.selectedVoteId === p.id
-      ? (state.powerups.doubleArmed ? '⚡ Elegido x2' : '✅ Elegido')
-      : 'Votar';
-    btn.innerHTML = `<span class="left"><span class="emo">${p.avatar?.emoji || '🫓'}</span><span>${label}</span></span><span class="muted-label">${status}</span>`;
-    btn.addEventListener('click', () => {
-      state.selectedVoteId = p.id;
-      const weight = state.powerups.doubleArmed ? 2 : 1;
-      if (state.powerups.doubleArmed) {
-        state.powerups.doubleArmed = false;
-        state.powerups.doubleUsed = true;
+    for (let i = 0; i < words.length; i += 1) {
+      const word = words[i];
+      const testLine = current ? `${current} ${word}` : word;
+      if (ctx.measureText(testLine).width <= maxWidth) {
+        current = testLine;
+        continue;
       }
-      soundEngine.vote();
-      socket.emit('game:vote', { targetId: p.id, weight });
-      renderVoting(state.room);
-    });
-    els.votingPlayers.appendChild(btn);
-  });
 
-  els.votingHostControls.classList.toggle('hidden', !host);
-}
+      if (current) {
+        lines.push(current);
+        current = '';
+        if (lines.length === maxLines) {
+          lines[maxLines - 1] = this.truncateToWidth(ctx, `${lines[maxLines - 1]} ${words.slice(i).join(' ')}`, maxWidth);
+          return lines;
+        }
+      }
 
-els.btnPowerDouble?.addEventListener('click', () => {
-  if (state.powerups.doubleUsed) return;
-  state.powerups.doubleArmed = !state.powerups.doubleArmed;
-  showToast(state.powerups.doubleArmed ? '⚡ Doble rayada armada para este voto' : 'Doble rayada cancelada');
-  if (state.room) renderVoting(state.room);
-});
-
-els.btnPowerShield?.addEventListener('click', () => {
-  if (state.powerups.shieldUsed) return;
-  state.powerups.shieldArmed = true;
-  state.powerups.shieldUsed = true;
-  socket.emit('game:useShield');
-  showToast('🛡️ Escudo activado para esta ronda');
-  if (state.room) renderVoting(state.room);
-});
-
-function renderResults(room) {
-  clearInterval(state.roundTimerId);
-  soundEngine.verdict();
-
-  const res = room.lastResults;
-  if (!res) return;
-
-  const regionPack = REGION_QUIPS[state.region] || REGION_QUIPS.general;
-  const totalVotes = res.voteDetails.length;
-  els.resultsWinnerBox.innerHTML = '';
-
-  const title = document.createElement('div');
-  title.className = 'winner-title';
-  const sub = document.createElement('div');
-  sub.className = 'winner-sub';
-
-  if (res.maxVotes === 0 || res.winners.length === 0 || totalVotes === 0) {
-    title.textContent = pickContextualPhrase('none');
-    sub.textContent = '0 votos registrados en esta ronda.';
-  } else if (res.winners.length === 1) {
-    const w = res.winners[0];
-    const secondVotes = res.breakdown[1]?.votes || 0;
-    const isLandslide = totalVotes >= 2 && (w.votes === totalVotes || w.votes / totalVotes >= 0.65);
-    const isClose = !isLandslide && w.votes - secondVotes === 1 && secondVotes > 0;
-    const isHeavyMock = w.votes >= 2 && w.votes / totalVotes >= 0.5;
-    const votedSelf = res.voteDetails.some((v) => v.voterName === w.name && v.targetName === w.name);
-
-    if (isHeavyMock) {
-      const burroStage = document.createElement('div');
-      burroStage.className = 'burro-stage';
-      const quip = regionPack.heavy[Math.floor(Math.random() * regionPack.heavy.length)];
-      burroStage.innerHTML = `
-        <div class="burro-bubble">${quip}</div>
-        <div class="burro-actor">
-          <span class="burro-emoji">🫏</span>
-          <span class="burro-laugh l1">😂</span>
-          <span class="burro-laugh l2">🤣</span>
-        </div>`;
-      els.resultsWinnerBox.appendChild(burroStage);
-    }
-
-    let contextKey = 'single';
-    if (votedSelf && Math.random() < 0.45) contextKey = 'selfVote';
-    else if (isHeavyMock && Math.random() < 0.55) contextKey = 'heavyMock';
-    else if (isLandslide) contextKey = 'landslide';
-    else if (isClose) contextKey = 'close';
-
-    const phrase = pickContextualPhrase(contextKey, w.name);
-    title.textContent = `${w.avatar?.emoji || '🔥'} ${phrase}${regionPack.suffix}`;
-    const pct = Math.round((w.votes / totalVotes) * 100);
-    sub.textContent = isLandslide
-      ? `¡Goleada! ${w.votes} de ${totalVotes} votos (${pct}%)`
-      : `Recibió ${w.votes} de ${totalVotes} ${totalVotes === 1 ? 'voto' : 'votos'} (${pct}%)`;
-  } else {
-    const names = res.winners.map((w) => `${w.avatar?.emoji || ''} ${w.name}`).join(' y ');
-    const tieKey = res.winners.length >= 3 ? 'multiTie' : 'tie';
-    title.textContent = `${pickContextualPhrase(tieKey)}${regionPack.suffix}`;
-    sub.textContent = `${names} empataron con ${res.maxVotes} votos c/u`;
-  }
-
-  els.resultsWinnerBox.append(title, sub);
-  const customTag = room.currentQuestion?.category === 'custom' ? ' · 🃏 Carta anónima' : '';
-  els.resultsQuestionRecap.textContent = `${room.currentQuestion?.text || ''}${customTag}`;
-
-  const barDenom = totalVotes || 1;
-  els.resultsBars.innerHTML = '';
-  res.breakdown.forEach((item) => {
-    const row = document.createElement('div');
-    row.className = 'bar-row';
-    const pct = Math.round((item.votes / barDenom) * 100);
-    row.innerHTML = `
-      <div class="bar-row-top"><span>${item.avatar?.emoji || ''} ${item.name}</span><span>${item.votes} votos</span></div>
-      <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>`;
-    els.resultsBars.appendChild(row);
-  });
-
-  els.resultsChisme.innerHTML = '';
-  if (!res.voteDetails.length) {
-    els.resultsChisme.innerHTML = '<div class="chisme-item">No hubo votos que chismear.</div>';
-  } else {
-    res.voteDetails.forEach((v) => {
-      const item = document.createElement('div');
-      item.className = 'chisme-item';
-      const x2Tag = v.weight === 2 ? ' ⚡(x2)' : '';
-      const autoTag = v.autoVoted ? ' 💤(auto)' : '';
-      item.textContent = `${v.voterAvatar?.emoji || ''} ${v.voterName} señaló a ${v.targetAvatar?.emoji || ''} ${v.targetName}${x2Tag}${autoTag}`;
-      els.resultsChisme.appendChild(item);
-    });
-  }
-
-  const host = isHost();
-  const isLast = room.currentRound >= room.totalRounds;
-  els.btnNextRound.textContent = isLast ? '🏆 Ver podio final' : 'Siguiente carta ➡️';
-  els.resultsHostControls.classList.toggle('hidden', !host);
-  els.resultsGuestWait.classList.toggle('hidden', host);
-}
-
-function renderPodium(room) {
-  clearInterval(state.roundTimerId);
-  const sorted = [...room.players].sort((a, b) => b.score - a.score);
-  const medals = ['🥇', '🥈', '🥉'];
-
-  els.podiumBadges.innerHTML = '';
-  if (sorted.length) {
-    const top = sorted[0];
-    const last = sorted[sorted.length - 1];
-    els.podiumBadges.innerHTML = `
-      <span class="award-chip">🔥 Culpable profesional: ${top.name}</span>
-      <span class="award-chip">🛡️ El intocable: ${last.name}</span>`;
-  }
-
-  els.podiumList.innerHTML = '';
-  sorted.forEach((p, idx) => {
-    const row = document.createElement('div');
-    row.className = `podium-row ${idx === 0 ? 'first' : ''}`;
-    row.innerHTML = `
-      <div class="podium-left"><span>${medals[idx] || `#${idx + 1}`}</span><span>${p.avatar?.emoji || '🫓'}</span><span>${p.name}</span></div>
-      <span class="podium-score">${p.score} pts</span>`;
-    els.podiumList.appendChild(row);
-  });
-
-  const host = isHost();
-  els.podiumHostControls.classList.toggle('hidden', !host);
-  els.podiumGuestWait.classList.toggle('hidden', host);
-}
-
-function truncateToWidth(ctx, text, maxWidth) {
-  const clean = String(text || '').trim();
-  if (ctx.measureText(clean).width <= maxWidth) return clean;
-  let cut = clean;
-  while (cut.length > 1 && ctx.measureText(`${cut}…`).width > maxWidth) {
-    cut = cut.slice(0, -1).trimEnd();
-  }
-  return `${cut}…`;
-}
-
-function wrapCanvasText(ctx, text, maxWidth, maxLines) {
-  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
-
-  const lines = [];
-  let current = '';
-
-  for (let i = 0; i < words.length; i += 1) {
-    const word = words[i];
-    const testLine = current ? `${current} ${word}` : word;
-
-    if (ctx.measureText(testLine).width <= maxWidth) {
-      current = testLine;
-      continue;
+      if (ctx.measureText(word).width > maxWidth) {
+        lines.push(this.truncateToWidth(ctx, word, maxWidth));
+        if (lines.length === maxLines) return lines;
+      } else {
+        current = word;
+      }
     }
 
     if (current) {
-      lines.push(current);
-      current = '';
-      if (lines.length === maxLines) {
-        lines[maxLines - 1] = truncateToWidth(ctx, `${lines[maxLines - 1]} ${words.slice(i).join(' ')}`, maxWidth);
-        return lines;
+      if (lines.length < maxLines) lines.push(current);
+      else lines[maxLines - 1] = this.truncateToWidth(ctx, `${lines[maxLines - 1]} ${current}`, maxWidth);
+    }
+
+    return lines;
+  }
+
+  drawBlock(ctx, text, x, y, maxWidth, maxLines, spec, lineMultiplier = 1.3) {
+    let lines = [];
+    let usedSize = spec.sizes[spec.sizes.length - 1];
+
+    for (const size of spec.sizes) {
+      ctx.font = spec.build(size);
+      const candidate = this.wrapText(ctx, text, maxWidth, maxLines);
+      const fitsAll = candidate.length < maxLines || !candidate[candidate.length - 1]?.endsWith('…');
+      lines = candidate;
+      usedSize = size;
+      if (fitsAll) break;
+    }
+
+    ctx.font = spec.build(usedSize);
+    const step = Math.round(usedSize * lineMultiplier);
+    lines.forEach((line, idx) => ctx.fillText(line, x, y + idx * step));
+    return y + lines.length * step;
+  }
+
+  download(mode, room) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080;
+    canvas.height = 1350;
+    const ctx = canvas.getContext('2d');
+    ctx.textBaseline = 'top';
+
+    const cardX = 56;
+    const cardY = 84;
+    const cardW = 968;
+    const cardH = 1182;
+    const padX = 52;
+    const contentX = cardX + padX;
+    const contentW = cardW - padX * 2;
+    const footerLineY = cardY + cardH - 96;
+    const bottomLimit = footerLineY - 24;
+
+    const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    grad.addColorStop(0, '#f5b700');
+    grad.addColorStop(0.5, '#1d4ed8');
+    grad.addColorStop(1, '#e63946');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = 'rgba(12, 16, 29, 0.9)';
+    ctx.beginPath();
+    ctx.roundRect(cardX, cardY, cardW, cardH, 42);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(245, 183, 0, 0.35)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(cardX, cardY, cardW, cardH, 42);
+    ctx.stroke();
+
+    ctx.fillStyle = '#f5b700';
+    ctx.font = '800 30px "Bricolage Grotesque", sans-serif';
+    ctx.fillText(this.truncateToWidth(ctx, '¿QUIÉN SE LANZA ESA?', contentW), contentX, cardY + 46);
+
+    ctx.fillStyle = '#ffffff';
+    const heading = mode === 'podium' ? 'PODIO DE LA NOCHE 🏆' : 'VEREDICTO DE LA MESA 🔥';
+    let cursorY = this.drawBlock(
+      ctx,
+      heading,
+      contentX,
+      cardY + 94,
+      contentW,
+      2,
+      { sizes: [56, 46], build: (s) => `800 ${s}px "Bricolage Grotesque", sans-serif` },
+      1.22
+    );
+
+    cursorY += 18;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillRect(contentX, cursorY, contentW, 3);
+    cursorY += 28;
+
+    if (mode === 'podium') {
+      const sorted = [...(room?.players || [])].sort((a, b) => b.score - a.score);
+      const medals = ['🥇', '🥈', '🥉'];
+
+      if (sorted.length) {
+        ctx.fillStyle = '#f5b700';
+        cursorY = this.drawBlock(
+          ctx,
+          `Rey/Reina del chisme: ${sorted[0].avatar?.emoji || ''} ${sorted[0].name} (${sorted[0].score} pts)`,
+          contentX,
+          cursorY,
+          contentW,
+          2,
+          { sizes: [36, 30], build: (s) => `800 ${s}px "Plus Jakarta Sans", sans-serif` },
+          1.28
+        );
+        cursorY += 22;
       }
-    }
 
-    if (ctx.measureText(word).width > maxWidth) {
-      lines.push(truncateToWidth(ctx, word, maxWidth));
-      if (lines.length === maxLines) return lines;
+      const rowH = 86;
+      const rowGap = 16;
+      for (let i = 0; i < sorted.length; i += 1) {
+        const remaining = sorted.length - i;
+        const needsMoreNote = remaining > 1 && cursorY + rowH + 44 > bottomLimit;
+        if (cursorY + rowH > bottomLimit || needsMoreNote) {
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '600 28px "Plus Jakarta Sans", sans-serif';
+          ctx.fillText(`+${remaining} jugadores más en la mesa`, contentX, cursorY + 8);
+          break;
+        }
+
+        const p = sorted[i];
+        ctx.fillStyle = i === 0 ? 'rgba(245, 183, 0, 0.16)' : 'rgba(255, 255, 255, 0.06)';
+        ctx.beginPath();
+        ctx.roundRect(contentX, cursorY, contentW, rowH, 20);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '700 32px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(this.truncateToWidth(ctx, `${medals[i] || `#${i + 1}`} ${p.avatar?.emoji || '🫓'} ${p.name}`, contentW - 210), contentX + 24, cursorY + 25);
+
+        ctx.fillStyle = '#f5b700';
+        ctx.font = '800 32px "Plus Jakarta Sans", sans-serif';
+        const scoreText = `${p.score} pts`;
+        ctx.fillText(scoreText, contentX + contentW - 24 - ctx.measureText(scoreText).width, cursorY + 25);
+        cursorY += rowH + rowGap;
+      }
     } else {
-      current = word;
-    }
-  }
-
-  if (current) {
-    if (lines.length < maxLines) lines.push(current);
-    else lines[maxLines - 1] = truncateToWidth(ctx, `${lines[maxLines - 1]} ${current}`, maxWidth);
-  }
-
-  return lines;
-}
-
-function drawWrappedBlock(ctx, text, x, y, maxWidth, maxLines, fontSpecBuilder, lineMultiplier = 1.3) {
-  const sizes = fontSpecBuilder.sizes;
-  let lines = [];
-  let usedSize = sizes[sizes.length - 1];
-
-  for (const size of sizes) {
-    ctx.font = fontSpecBuilder.build(size);
-    const candidate = wrapCanvasText(ctx, text, maxWidth, maxLines);
-    const fitsAllWords = candidate.length < maxLines || !candidate[candidate.length - 1]?.endsWith('…');
-    lines = candidate;
-    usedSize = size;
-    if (fitsAllWords) break;
-  }
-
-  ctx.font = fontSpecBuilder.build(usedSize);
-  const step = Math.round(usedSize * lineMultiplier);
-  lines.forEach((line, idx) => {
-    ctx.fillText(line, x, y + idx * step);
-  });
-
-  return y + lines.length * step;
-}
-
-function downloadShareCard(mode) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1080;
-  canvas.height = 1350;
-  const ctx = canvas.getContext('2d');
-  ctx.textBaseline = 'top';
-
-  const cardX = 56;
-  const cardY = 84;
-  const cardW = 968;
-  const cardH = 1182;
-  const padX = 52;
-  const contentX = cardX + padX;
-  const contentW = cardW - padX * 2;
-  const footerLineY = cardY + cardH - 96;
-  const bottomLimit = footerLineY - 24;
-
-  const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  grad.addColorStop(0, '#f5b700');
-  grad.addColorStop(0.5, '#1d4ed8');
-  grad.addColorStop(1, '#e63946');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  ctx.fillStyle = 'rgba(12, 16, 29, 0.9)';
-  ctx.beginPath();
-  ctx.roundRect(cardX, cardY, cardW, cardH, 42);
-  ctx.fill();
-
-  ctx.strokeStyle = 'rgba(245, 183, 0, 0.35)';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.roundRect(cardX, cardY, cardW, cardH, 42);
-  ctx.stroke();
-
-  const room = state.room;
-
-  // Sin código de sala para evitar colados
-  ctx.fillStyle = '#f5b700';
-  ctx.font = '800 30px "Bricolage Grotesque", sans-serif';
-  ctx.fillText(truncateToWidth(ctx, '¿QUIÉN SE LANZA ESA?', contentW), contentX, cardY + 46);
-
-  ctx.fillStyle = '#ffffff';
-  const heading = mode === 'podium' ? 'PODIO DE LA NOCHE 🏆' : 'VEREDICTO DE LA MESA 🔥';
-  let cursorY = drawWrappedBlock(
-    ctx,
-    heading,
-    contentX,
-    cardY + 94,
-    contentW,
-    2,
-    { sizes: [56, 46], build: (s) => `800 ${s}px "Bricolage Grotesque", sans-serif` },
-    1.22
-  );
-
-  cursorY += 18;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-  ctx.fillRect(contentX, cursorY, contentW, 3);
-  cursorY += 28;
-
-  if (mode === 'podium') {
-    const sorted = [...(room?.players || [])].sort((a, b) => b.score - a.score);
-    const medals = ['🥇', '🥈', '🥉'];
-
-    if (sorted.length) {
-      ctx.fillStyle = '#f5b700';
-      cursorY = drawWrappedBlock(
+      const questionText = room?.currentQuestion?.text || 'Carta criolla';
+      ctx.fillStyle = '#f1f5f9';
+      cursorY = this.drawBlock(
         ctx,
-        `Rey/Reina del chisme: ${sorted[0].avatar?.emoji || ''} ${sorted[0].name} (${sorted[0].score} pts)`,
+        `“${questionText}”`,
         contentX,
         cursorY,
         contentW,
-        2,
-        { sizes: [36, 30], build: (s) => `800 ${s}px "Plus Jakarta Sans", sans-serif` },
-        1.28
+        4,
+        { sizes: [38, 32, 28], build: (s) => `700 ${s}px "Plus Jakarta Sans", sans-serif` },
+        1.3
       );
-      cursorY += 22;
-    }
 
-    const rowH = 86;
-    const rowGap = 16;
-    for (let i = 0; i < sorted.length; i += 1) {
-      const remaining = sorted.length - i;
-      const needsMoreNote = remaining > 1 && cursorY + rowH + 44 > bottomLimit;
-      if (cursorY + rowH > bottomLimit || needsMoreNote) {
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '600 28px "Plus Jakarta Sans", sans-serif';
-        ctx.fillText(`+${remaining} jugadores más en la mesa`, contentX, cursorY + 8);
-        break;
+      cursorY += 24;
+      const res = room?.lastResults;
+      let verdictSummary = 'Ronda completada en la mesa.';
+      if (res) {
+        if (!res.winners?.length || res.maxVotes === 0) {
+          verdictSummary = 'Nadie se atrevió a señalar en esta ronda.';
+        } else if (res.winners.length === 1) {
+          const w = res.winners[0];
+          verdictSummary = `Señalado: ${w.avatar?.emoji || '🔥'} ${w.name} (${w.votes} ${w.votes === 1 ? 'voto' : 'votos'})`;
+        } else {
+          const names = res.winners.map((w) => `${w.avatar?.emoji || ''} ${w.name}`).join(', ');
+          verdictSummary = `Empate (${res.maxVotes} votos): ${names}`;
+        }
       }
 
-      const p = sorted[i];
-      ctx.fillStyle = i === 0 ? 'rgba(245, 183, 0, 0.16)' : 'rgba(255, 255, 255, 0.06)';
-      ctx.beginPath();
-      ctx.roundRect(contentX, cursorY, contentW, rowH, 20);
-      ctx.fill();
+      const verdictLines = this.wrapText(ctx, verdictSummary, contentW - 56, 3);
+      const boxH = Math.min(200, Math.max(108, verdictLines.length * 46 + 44));
+      if (cursorY + boxH <= bottomLimit) {
+        ctx.fillStyle = 'rgba(245, 183, 0, 0.14)';
+        ctx.beginPath();
+        ctx.roundRect(contentX, cursorY, contentW, boxH, 24);
+        ctx.fill();
 
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '700 32px "Plus Jakarta Sans", sans-serif';
-      const leftText = truncateToWidth(
-        ctx,
-        `${medals[i] || `#${i + 1}`} ${p.avatar?.emoji || '🫓'} ${p.name}`,
-        contentW - 210
-      );
-      ctx.fillText(leftText, contentX + 24, cursorY + 25);
-
-      ctx.fillStyle = '#f5b700';
-      ctx.font = '800 32px "Plus Jakarta Sans", sans-serif';
-      const scoreText = `${p.score} pts`;
-      const scoreW = ctx.measureText(scoreText).width;
-      ctx.fillText(scoreText, contentX + contentW - 24 - scoreW, cursorY + 25);
-
-      cursorY += rowH + rowGap;
-    }
-  } else {
-    const questionText = room?.currentQuestion?.text || 'Carta criolla';
-    ctx.fillStyle = '#f1f5f9';
-    cursorY = drawWrappedBlock(
-      ctx,
-      `“${questionText}”`,
-      contentX,
-      cursorY,
-      contentW,
-      4,
-      { sizes: [38, 32, 28], build: (s) => `700 ${s}px "Plus Jakarta Sans", sans-serif` },
-      1.3
-    );
-
-    cursorY += 24;
-    const res = room?.lastResults;
-    let verdictSummary = 'Ronda completada en la mesa.';
-    if (res) {
-      if (!res.winners?.length || res.maxVotes === 0) {
-        verdictSummary = 'Nadie se atrevió a señalar en esta ronda.';
-      } else if (res.winners.length === 1) {
-        const w = res.winners[0];
-        verdictSummary = `Señalado: ${w.avatar?.emoji || '🔥'} ${w.name} (${w.votes} ${w.votes === 1 ? 'voto' : 'votos'})`;
-      } else {
-        const names = res.winners.map((w) => `${w.avatar?.emoji || ''} ${w.name}`).join(', ');
-        verdictSummary = `Empate (${res.maxVotes} votos): ${names}`;
+        ctx.fillStyle = '#f5b700';
+        cursorY = this.drawBlock(
+          ctx,
+          verdictSummary,
+          contentX + 28,
+          cursorY + 24,
+          contentW - 56,
+          3,
+          { sizes: [34, 29], build: (s) => `800 ${s}px "Plus Jakarta Sans", sans-serif` },
+          1.28
+        ) + 28;
       }
-    }
 
-    const verdictLines = wrapCanvasText(ctx, verdictSummary, contentW - 56, 3);
-    const boxH = Math.min(200, Math.max(108, verdictLines.length * 46 + 44));
-    if (cursorY + boxH <= bottomLimit) {
-      ctx.fillStyle = 'rgba(245, 183, 0, 0.14)';
-      ctx.beginPath();
-      ctx.roundRect(contentX, cursorY, contentW, boxH, 24);
-      ctx.fill();
+      const votes = res?.voteDetails || [];
+      if (cursorY + 64 <= bottomLimit) {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '800 28px "Bricolage Grotesque", sans-serif';
+        ctx.fillText('QUIÉN VOTÓ POR QUIÉN', contentX, cursorY);
+        cursorY += 44;
 
-      ctx.fillStyle = '#f5b700';
-      drawWrappedBlock(
-        ctx,
-        verdictSummary,
-        contentX + 28,
-        cursorY + 24,
-        contentW - 56,
-        3,
-        { sizes: [34, 29], build: (s) => `800 ${s}px "Plus Jakarta Sans", sans-serif` },
-        1.28
-      );
-      cursorY += boxH + 28;
-    }
-
-    const votes = res?.voteDetails || [];
-    if (cursorY + 64 <= bottomLimit) {
-      ctx.fillStyle = '#cbd5e1';
-      ctx.font = '800 28px "Bricolage Grotesque", sans-serif';
-      ctx.fillText('QUIÉN VOTÓ POR QUIÉN', contentX, cursorY);
-      cursorY += 44;
-
-      if (!votes.length) {
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '600 27px "Plus Jakarta Sans", sans-serif';
-        ctx.fillText('No hubo votos registrados en esta ronda.', contentX, cursorY);
-      } else {
-        const itemH = 56;
-        const itemGap = 12;
-        for (let i = 0; i < votes.length; i += 1) {
-          const remaining = votes.length - i;
-          const needsMore = remaining > 1 && cursorY + itemH + 40 > bottomLimit;
-          if (cursorY + itemH > bottomLimit || needsMore) {
-            ctx.fillStyle = '#94a3b8';
-            ctx.font = '600 26px "Plus Jakarta Sans", sans-serif';
-            ctx.fillText(`+${remaining} votos más en la ronda`, contentX, cursorY + 6);
-            break;
-          }
-
-          const v = votes[i];
-          const x2Tag = v.weight === 2 ? ' ⚡x2' : '';
-          const autoTag = v.autoVoted ? ' 💤auto' : '';
-          const line = `${v.voterAvatar?.emoji || ''} ${v.voterName} → ${v.targetAvatar?.emoji || ''} ${v.targetName}${x2Tag}${autoTag}`;
-
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
-          ctx.beginPath();
-          ctx.roundRect(contentX, cursorY, contentW, itemH, 14);
-          ctx.fill();
-
-          ctx.fillStyle = '#f8fafc';
+        if (!votes.length) {
+          ctx.fillStyle = '#94a3b8';
           ctx.font = '600 27px "Plus Jakarta Sans", sans-serif';
-          ctx.fillText(truncateToWidth(ctx, line, contentW - 36), contentX + 18, cursorY + 14);
+          ctx.fillText('No hubo votos registrados en esta ronda.', contentX, cursorY);
+        } else {
+          const itemH = 56;
+          const itemGap = 12;
+          for (let i = 0; i < votes.length; i += 1) {
+            const remaining = votes.length - i;
+            const needsMore = remaining > 1 && cursorY + itemH + 40 > bottomLimit;
+            if (cursorY + itemH > bottomLimit || needsMore) {
+              ctx.fillStyle = '#94a3b8';
+              ctx.font = '600 26px "Plus Jakarta Sans", sans-serif';
+              ctx.fillText(`+${remaining} votos más en la ronda`, contentX, cursorY + 6);
+              break;
+            }
 
-          cursorY += itemH + itemGap;
+            const v = votes[i];
+            const x2Tag = v.weight === 2 ? ' ⚡x2' : '';
+            const autoTag = v.autoVoted ? ' 💤auto' : '';
+            const line = `${v.voterAvatar?.emoji || ''} ${v.voterName} → ${v.targetAvatar?.emoji || ''} ${v.targetName}${x2Tag}${autoTag}`;
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+            ctx.beginPath();
+            ctx.roundRect(contentX, cursorY, contentW, itemH, 14);
+            ctx.fill();
+
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = '600 27px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(this.truncateToWidth(ctx, line, contentW - 36), contentX + 18, cursorY + 14);
+            cursorY += itemH + itemGap;
+          }
         }
       }
     }
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillRect(contentX, footerLineY, contentW, 2);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '600 26px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('¿Quién se lanza esa? · Sandbox Agency', contentX, footerLineY + 24);
+
+    const link = document.createElement('a');
+    link.download = `quien-se-lanza-${mode}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
   }
-
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-  ctx.fillRect(contentX, footerLineY, contentW, 2);
-  ctx.fillStyle = '#cbd5e1';
-  ctx.font = '600 26px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('¿Quién se lanza esa? · Sandbox Agency', contentX, footerLineY + 24);
-
-  const link = document.createElement('a');
-  link.download = `quien-se-lanza-${mode}.png`;
-  link.href = canvas.toDataURL('image/png');
-  link.click();
-  showToast('¡Tarjeta descargada! Súbela a tu Estado 📸');
 }
 
-els.btnShareRoundCard?.addEventListener('click', () => downloadShareCard('ronda'));
-els.btnSharePodiumCard?.addEventListener('click', () => downloadShareCard('podium'));
+class TutorialController {
+  constructor(storage, steps) {
+    this.storage = storage;
+    this.steps = steps;
+    this.stepIndex = 0;
+    this.modal = document.getElementById('tutorial-modal');
+    this.promptView = document.getElementById('tutorial-prompt-view');
+    this.stepsView = document.getElementById('tutorial-steps-view');
+    this.stepContent = document.getElementById('tutorial-step-content');
+    this.dots = document.getElementById('tutorial-dots');
+    this.dontShow = document.getElementById('tutorial-dont-show');
+    this.btnOpenSteps = document.getElementById('btn-open-tutorial-steps');
+    this.btnSkip = document.getElementById('btn-skip-tutorial');
+    this.btnClose = document.getElementById('btn-close-tutorial');
+    this.btnPrev = document.getElementById('btn-prev-tutorial');
+    this.btnNext = document.getElementById('btn-next-tutorial');
+    this.bindEvents();
+  }
 
-els.btnCreateRoom.addEventListener('click', () => {
-  if (musicEngine.enabled) musicEngine.start();
-  const name = getEffectivePlayerName();
-  socket.emit('room:create', { name, avatar: state.selectedAvatar }, (res) => {
-    if (!res?.ok) return showToast(res?.error || 'No se pudo crear la sala.');
-    state.playerId = res.playerId;
-    state.sessionToken = res.sessionToken;
-    state.powerups = { doubleUsed: false, doubleArmed: false, shieldUsed: false, shieldArmed: false };
-    saveSession({
-      code: res.code,
-      playerId: res.playerId,
-      name: res.name,
-      avatar: res.avatar,
-      sessionToken: res.sessionToken
+  bindEvents() {
+    this.btnOpenSteps?.addEventListener('click', () => {
+      this.promptView.classList.add('hidden');
+      this.stepsView.classList.remove('hidden');
+      this.renderStep();
     });
-  });
-});
+    this.btnSkip?.addEventListener('click', () => this.close());
+    this.btnClose?.addEventListener('click', () => this.close());
+    this.modal?.addEventListener('click', (e) => {
+      if (e.target === this.modal) this.close();
+    });
+    this.btnPrev?.addEventListener('click', () => {
+      if (this.stepIndex > 0) {
+        this.stepIndex -= 1;
+        this.renderStep();
+      }
+    });
+    this.btnNext?.addEventListener('click', () => {
+      if (this.stepIndex < this.steps.length - 1) {
+        this.stepIndex += 1;
+        this.renderStep();
+      } else {
+        this.close();
+      }
+    });
+  }
 
-els.btnJoinRoom.addEventListener('click', () => {
-  if (musicEngine.enabled) musicEngine.start();
-  const name = getEffectivePlayerName();
-  const code = els.roomCodeInput.value.trim().toUpperCase();
-  const saved = loadSavedSession();
-  const sameRoom = saved?.code === code;
-  socket.emit('room:join', {
-    code,
-    name,
-    avatar: state.selectedAvatar,
-    playerId: sameRoom ? saved.playerId : null,
-    sessionToken: sameRoom ? saved.sessionToken : null
-  }, (res) => {
-    if (!res?.ok) return showToast(res?.error || 'No se pudo entrar a la sala.');
-    state.playerId = res.playerId;
-    state.sessionToken = res.sessionToken;
-    state.powerups = {
-      doubleUsed: Boolean(res.usedDouble),
-      doubleArmed: false,
-      shieldUsed: Boolean(res.hasShield),
-      shieldArmed: Boolean(res.hasShield)
+  renderStep() {
+    const step = this.steps[this.stepIndex] || this.steps[0];
+    this.stepContent.replaceChildren(
+      createEl('h4', '', step.title),
+      createEl('p', '', step.body)
+    );
+    this.dots.replaceChildren(
+      ...this.steps.map((_, idx) => createEl('span', `tutorial-dot ${idx === this.stepIndex ? 'active' : ''}`))
+    );
+    this.btnPrev.disabled = this.stepIndex === 0;
+    this.btnNext.textContent = this.stepIndex === this.steps.length - 1 ? '¡Listo!' : 'Siguiente →';
+  }
+
+  open(startDirectlyInSteps = false) {
+    this.stepIndex = 0;
+    this.promptView.classList.toggle('hidden', startDirectlyInSteps);
+    this.stepsView.classList.toggle('hidden', !startDirectlyInSteps);
+    if (startDirectlyInSteps) this.renderStep();
+    this.modal?.classList.remove('hidden');
+  }
+
+  maybeOfferAfterIntro() {
+    if (this.storage.readFlag(STORAGE_KEYS.tutorialSkip) !== '1') this.open(false);
+  }
+
+  close() {
+    if (this.dontShow?.checked) this.storage.writeFlag(STORAGE_KEYS.tutorialSkip, '1');
+    this.modal?.classList.add('hidden');
+  }
+}
+
+class IntroController {
+  constructor(storage, onComplete) {
+    this.storage = storage;
+    this.onComplete = onComplete;
+    this.root = document.getElementById('vzla-intro');
+    this.quip = document.getElementById('intro-quip');
+    this.meterFill = document.getElementById('intro-meter-fill');
+    this.btnSkip = document.getElementById('btn-skip-intro');
+    this.dismissed = false;
+    this.timers = [];
+    this.btnSkip?.addEventListener('click', () => this.dismiss());
+  }
+
+  dismiss() {
+    if (this.dismissed) return;
+    this.dismissed = true;
+    this.storage.writeFlag(STORAGE_KEYS.introSeen, '1', true);
+    this.timers.forEach((id) => clearTimeout(id));
+    this.timers = [];
+
+    if (!this.root) return this.onComplete();
+    this.root.classList.add('is-leaving');
+    setTimeout(() => {
+      this.root.remove();
+      this.onComplete();
+    }, 500);
+  }
+
+  run() {
+    const seen = this.storage.readFlag(STORAGE_KEYS.introSeen, true) === '1';
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!this.root || seen || reduced) {
+      this.root?.remove();
+      return this.onComplete();
+    }
+
+    requestAnimationFrame(() => {
+      if (this.meterFill) this.meterFill.style.width = '35%';
+    });
+    this.timers.push(
+      setTimeout(() => { if (this.quip) this.quip.textContent = INTRO_QUIPS[1]; if (this.meterFill) this.meterFill.style.width = '68%'; }, 850),
+      setTimeout(() => { if (this.quip) this.quip.textContent = INTRO_QUIPS[2]; if (this.meterFill) this.meterFill.style.width = '92%'; }, 1750),
+      setTimeout(() => { if (this.quip) this.quip.textContent = INTRO_QUIPS[3]; if (this.meterFill) this.meterFill.style.width = '100%'; }, 2450),
+      setTimeout(() => this.dismiss(), 3050)
+    );
+  }
+}
+
+class GameApp {
+  constructor() {
+    this.socket = io({
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 600,
+      reconnectionDelayMax: 3000
+    });
+    this.storage = new StorageAdapter();
+    this.phrases = new PhraseSelector(VERDICT_POOLS);
+    this.audio = new AudioController(this.storage);
+    this.exporter = new ShareCardExporter();
+    this.tutorial = new TutorialController(this.storage, TUTORIAL_STEPS);
+    this.intro = new IntroController(this.storage, () => this.tutorial.maybeOfferAfterIntro());
+
+    this.state = {
+      playerId: null,
+      sessionToken: null,
+      selectedAvatar: null,
+      selectedVoteId: null,
+      region: this.storage.readFlag(STORAGE_KEYS.region) || 'general',
+      customCards: [],
+      powerups: { doubleUsed: false, doubleArmed: false, shieldUsed: false, shieldArmed: false },
+      roundTimerSec: 30,
+      roundTimerId: null,
+      lastReactAt: 0,
+      meta: { categories: {}, avatars: [] },
+      room: null
     };
-    state.selectedVoteId = res.votedTargetId || null;
-    saveSession({
-      code: res.code,
-      playerId: res.playerId,
-      name: res.name,
-      avatar: res.avatar,
-      sessionToken: res.sessionToken
+
+    this.screens = {
+      home: document.getElementById('screen-home'),
+      lobby: document.getElementById('screen-lobby'),
+      voting: document.getElementById('screen-voting'),
+      results: document.getElementById('screen-results'),
+      podium: document.getElementById('screen-podium')
+    };
+
+    this.els = {
+      btnOpenTutorial: document.getElementById('btn-open-tutorial'),
+      btnToggleMusic: document.getElementById('btn-toggle-music'),
+      btnToggleSound: document.getElementById('btn-toggle-sound'),
+      reactionLayer: document.getElementById('reaction-layer'),
+      topbarActions: document.getElementById('topbar-actions'),
+      roomPillCode: document.getElementById('room-pill-code'),
+      btnLeaveRoom: document.getElementById('btn-leave-room'),
+      toast: document.getElementById('toast'),
+      playerName: document.getElementById('player-name'),
+      avatarPicker: document.getElementById('avatar-picker'),
+      btnCreateRoom: document.getElementById('btn-create-room'),
+      roomCodeInput: document.getElementById('room-code-input'),
+      btnJoinRoom: document.getElementById('btn-join-room'),
+      lobbyCode: document.getElementById('lobby-code'),
+      btnCopyLink: document.getElementById('btn-copy-link'),
+      lobbyPlayerCount: document.getElementById('lobby-player-count'),
+      lobbyPlayers: document.getElementById('lobby-players'),
+      regionSelector: document.getElementById('region-selector'),
+      categorySelector: document.getElementById('category-selector'),
+      roundsSelector: document.getElementById('rounds-selector'),
+      customCardInput: document.getElementById('custom-card-input'),
+      btnAddCustomCard: document.getElementById('btn-add-custom-card'),
+      customCardsCount: document.getElementById('custom-cards-count'),
+      lobbyHostControls: document.getElementById('lobby-host-controls'),
+      lobbyGuestWait: document.getElementById('lobby-guest-wait'),
+      btnStartGame: document.getElementById('btn-start-game'),
+      votingRoundBadge: document.getElementById('voting-round-badge'),
+      votingCategoryBadge: document.getElementById('voting-category-badge'),
+      votingTimerBadge: document.getElementById('voting-timer-badge'),
+      votingQuestionText: document.getElementById('voting-question-text'),
+      voteProgressFill: document.getElementById('vote-progress-fill'),
+      voteProgressLabel: document.getElementById('vote-progress-label'),
+      votingPromptTitle: document.getElementById('voting-prompt-title'),
+      btnPowerDouble: document.getElementById('btn-power-double'),
+      btnPowerShield: document.getElementById('btn-power-shield'),
+      votingPlayers: document.getElementById('voting-players'),
+      votingHostControls: document.getElementById('voting-host-controls'),
+      btnForceReveal: document.getElementById('btn-force-reveal'),
+      resultsWinnerBox: document.getElementById('results-winner-box'),
+      resultsQuestionRecap: document.getElementById('results-question-recap'),
+      resultsBars: document.getElementById('results-bars'),
+      resultsChisme: document.getElementById('results-chisme'),
+      btnShareRoundCard: document.getElementById('btn-share-round-card'),
+      resultsHostControls: document.getElementById('results-host-controls'),
+      resultsGuestWait: document.getElementById('results-guest-wait'),
+      btnNextRound: document.getElementById('btn-next-round'),
+      podiumBadges: document.getElementById('podium-badges'),
+      podiumList: document.getElementById('podium-list'),
+      btnSharePodiumCard: document.getElementById('btn-share-podium-card'),
+      podiumHostControls: document.getElementById('podium-host-controls'),
+      podiumGuestWait: document.getElementById('podium-guest-wait'),
+      btnPlayAgain: document.getElementById('btn-play-again'),
+      legalModal: document.getElementById('legal-modal'),
+      legalModalTitle: document.getElementById('legal-modal-title'),
+      legalModalBody: document.getElementById('legal-modal-body'),
+      btnCloseLegal: document.getElementById('btn-close-legal'),
+      cookieBanner: document.getElementById('cookie-banner'),
+      btnCookieAccept: document.getElementById('btn-cookie-accept')
+    };
+
+    this.toastTimer = null;
+    this.bindEvents();
+  }
+
+  saveSession(patch) {
+    const prev = this.storage.readJson(STORAGE_KEYS.session) || {};
+    this.storage.writeJson(STORAGE_KEYS.session, { ...prev, ...patch });
+  }
+
+  clearSession() {
+    this.storage.removeSession(STORAGE_KEYS.session);
+  }
+
+  isHost() {
+    return Boolean(this.state.room && this.state.playerId && this.state.room.hostId === this.state.playerId);
+  }
+
+  showToast(msg) {
+    this.els.toast.textContent = msg;
+    this.els.toast.classList.remove('hidden');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.els.toast.classList.add('hidden'), 2800);
+  }
+
+  showScreen(name) {
+    Object.entries(this.screens).forEach(([key, el]) => {
+      el.classList.toggle('active', key === name);
     });
-  });
-});
-
-els.btnCopyLink.addEventListener('click', async () => {
-  if (!state.room) return;
-  const url = `${window.location.origin}/?sala=${encodeURIComponent(state.room.code)}`;
-  try {
-    await navigator.clipboard.writeText(url);
-    showToast('¡Link copiado! Mándalo por WhatsApp 🔥');
-  } catch {
-    showToast(`Código: ${state.room.code}`);
-  }
-});
-
-els.roundsSelector.querySelectorAll('.pill-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    if (!isHost()) return;
-    socket.emit('room:updateSettings', { totalRounds: Number(btn.dataset.rounds) });
-  });
-});
-
-els.btnStartGame.addEventListener('click', () => {
-  state.powerups = { doubleUsed: false, doubleArmed: false, shieldUsed: false, shieldArmed: false };
-  state.selectedVoteId = null;
-  socket.emit('game:start', {}, (res) => {
-    if (res && !res.ok) showToast(res.error);
-  });
-});
-
-els.btnForceReveal.addEventListener('click', () => socket.emit('game:forceReveal'));
-els.btnNextRound.addEventListener('click', () => socket.emit('game:nextRound'));
-els.btnPlayAgain.addEventListener('click', () => {
-  state.powerups = { doubleUsed: false, doubleArmed: false, shieldUsed: false, shieldArmed: false };
-  state.selectedVoteId = null;
-  socket.emit('game:playAgain');
-});
-
-els.btnLeaveRoom.addEventListener('click', () => {
-  clearInterval(state.roundTimerId);
-  socket.emit('room:leave', {}, () => {
-    clearSavedSession();
-    state.room = null;
-    state.playerId = null;
-    state.sessionToken = null;
-    state.selectedVoteId = null;
-    els.topbarActions.classList.add('hidden');
-    showScreen('home');
-  });
-});
-
-socket.on('room:state', (room) => {
-  const prevRound = state.room?.currentRound;
-  const prevPhase = state.room?.phase;
-  state.room = room;
-
-  if (room.phase === 'voting' && (prevRound !== room.currentRound || prevPhase !== 'voting')) {
-    state.selectedVoteId = null;
-    state.powerups.doubleArmed = false;
-    state.powerups.shieldArmed = false;
   }
 
-  const me = room.players.find((p) => p.id === state.playerId);
-  if (me) {
-    state.powerups.doubleUsed = Boolean(me.usedDouble);
-    state.powerups.shieldUsed = Boolean(me.hasShield);
+  getEffectivePlayerName() {
+    const raw = this.els.playerName.value.trim();
+    if (raw) return raw;
+    const pick = GUEST_NAMES[Math.floor(Math.random() * GUEST_NAMES.length)];
+    this.els.playerName.value = pick;
+    return pick;
   }
 
-  els.topbarActions.classList.remove('hidden');
-  els.roomPillCode.textContent = room.code;
-  showScreen(room.phase);
+  syncAudioButtons() {
+    if (this.els.btnToggleMusic) {
+      this.els.btnToggleMusic.textContent = this.audio.musicEnabled ? '🎵' : '🔇';
+      this.els.btnToggleMusic.classList.toggle('is-music-on', this.audio.musicEnabled);
+      this.els.btnToggleMusic.setAttribute('aria-pressed', String(this.audio.musicEnabled));
+    }
+    if (this.els.btnToggleSound) {
+      this.els.btnToggleSound.textContent = this.audio.soundEnabled ? '🔊' : '🔇';
+      this.els.btnToggleSound.setAttribute('aria-pressed', String(this.audio.soundEnabled));
+    }
+  }
 
-  if (room.phase === 'lobby') renderLobby(room);
-  else if (room.phase === 'voting') {
-    syncRoundTimer(room);
-    renderVoting(room);
-  } else if (room.phase === 'results') renderResults(room);
-  else if (room.phase === 'podium') renderPodium(room);
-});
+  spawnFloatingReaction(emoji, playerName = '', avatar = '') {
+    if (!this.els.reactionLayer) return;
+    const el = createEl('div', 'floating-react');
+    el.style.left = `${12 + Math.random() * 76}%`;
+    el.appendChild(createEl('span', '', emoji));
 
-// Mini tutorial opcional post-intro
-const tutorialModal = document.getElementById('tutorial-modal');
-const tutorialPromptView = document.getElementById('tutorial-prompt-view');
-const tutorialStepsView = document.getElementById('tutorial-steps-view');
-const tutorialStepContent = document.getElementById('tutorial-step-content');
-const tutorialDots = document.getElementById('tutorial-dots');
-const tutorialDontShow = document.getElementById('tutorial-dont-show');
-const btnOpenTutorialSteps = document.getElementById('btn-open-tutorial-steps');
-const btnSkipTutorial = document.getElementById('btn-skip-tutorial');
-const btnCloseTutorial = document.getElementById('btn-close-tutorial');
-const btnPrevTutorial = document.getElementById('btn-prev-tutorial');
-const btnNextTutorial = document.getElementById('btn-next-tutorial');
+    if (playerName) {
+      const tag = createEl('small', '', `${avatar ? `${avatar} ` : ''}${playerName}`);
+      tag.style.display = 'block';
+      tag.style.fontSize = '0.72rem';
+      tag.style.fontWeight = '800';
+      tag.style.textAlign = 'center';
+      tag.style.background = 'rgba(12, 16, 29, 0.88)';
+      tag.style.color = '#f5b700';
+      tag.style.padding = '2px 7px';
+      tag.style.borderRadius = '999px';
+      tag.style.border = '1px solid rgba(245, 183, 0, 0.5)';
+      el.appendChild(tag);
+    }
 
-let tutorialStepIndex = 0;
+    this.els.reactionLayer.appendChild(el);
+    this.audio.playReact();
+    setTimeout(() => el.remove(), 2400);
+  }
 
-function renderTutorialStep() {
-  const step = TUTORIAL_STEPS[tutorialStepIndex] || TUTORIAL_STEPS[0];
-  tutorialStepContent.innerHTML = `<h4>${step.title}</h4><p>${step.body}</p>`;
-  tutorialDots.innerHTML = TUTORIAL_STEPS.map((_, idx) => (
-    `<span class="tutorial-dot ${idx === tutorialStepIndex ? 'active' : ''}"></span>`
-  )).join('');
-  btnPrevTutorial.disabled = tutorialStepIndex === 0;
-  btnNextTutorial.textContent = tutorialStepIndex === TUTORIAL_STEPS.length - 1 ? '¡Listo!' : 'Siguiente →';
+  syncRoundTimer(room) {
+    clearInterval(this.state.roundTimerId);
+    const update = () => {
+      const endsAt = this.state.room?.roundEndsAt ?? room?.roundEndsAt;
+      const sec = endsAt ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)) : 30;
+      this.state.roundTimerSec = sec;
+      this.els.votingTimerBadge.textContent = `⏱️ ${sec}s`;
+      if (sec <= 0) clearInterval(this.state.roundTimerId);
+    };
+    update();
+    this.state.roundTimerId = setInterval(update, 250);
+  }
+
+  attemptSessionReconnect(saved) {
+    if (!saved?.code || !saved?.sessionToken) return;
+    this.socket.emit('room:join', {
+      code: saved.code,
+      name: saved.name || 'Jugador',
+      playerId: saved.playerId || null,
+      sessionToken: saved.sessionToken
+    }, (res) => {
+      if (res?.ok) {
+        this.state.playerId = res.playerId;
+        this.state.sessionToken = res.sessionToken;
+        this.state.selectedAvatar = res.avatar || this.state.selectedAvatar;
+        if (res.name && this.els.playerName) this.els.playerName.value = res.name;
+        this.state.powerups.doubleUsed = Boolean(res.usedDouble);
+        this.state.powerups.shieldArmed = Boolean(res.hasShield);
+        this.state.powerups.shieldUsed = Boolean(res.usedShield ?? res.hasShield);
+        this.state.selectedVoteId = res.votedTargetId || null;
+        this.saveSession({
+          code: res.code,
+          playerId: res.playerId,
+          sessionToken: res.sessionToken,
+          name: res.name,
+          avatar: res.avatar
+        });
+        this.renderAvatarPicker();
+        if (this.audio.musicEnabled) this.audio.startMusic();
+        this.showToast('Reconectado a tu mesa con tu progreso 🔥');
+      } else if (res?.error) {
+        this.clearSession();
+      }
+    });
+  }
+
+  renderAvatarPicker() {
+    const buttons = this.state.meta.avatars.map((av) => {
+      const btn = createEl('button', `avatar-btn ${this.state.selectedAvatar?.id === av.id ? 'selected' : ''}`);
+      btn.type = 'button';
+      btn.append(createEl('span', 'emoji', av.emoji), createEl('span', 'label', av.label));
+      btn.addEventListener('click', () => {
+        this.state.selectedAvatar = av;
+        this.renderAvatarPicker();
+      });
+      return btn;
+    });
+    this.els.avatarPicker.replaceChildren(...buttons);
+  }
+
+  syncRegionButtons() {
+    this.els.regionSelector?.querySelectorAll('.pill-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.region === this.state.region);
+    });
+  }
+
+  renderLobby(room) {
+    this.els.lobbyCode.textContent = room.code;
+    this.els.lobbyPlayerCount.textContent = String(room.players.length);
+    this.els.customCardsCount.textContent = String(room.customCardsCount ?? this.state.customCards.length);
+
+    const chips = room.players.map((p) => {
+      const chip = createEl('div', 'player-chip');
+      const isMe = p.id === this.state.playerId;
+      const suffix = p.connected === false ? ' (reconectando...)' : '';
+      chip.append(
+        createEl('span', 'avatar-emo', p.avatar?.emoji || '🫓'),
+        createEl('span', '', isMe ? `${p.name} (Tú)${suffix}` : `${p.name}${suffix}`)
+      );
+      if (p.id === room.hostId) {
+        const crown = createEl('span', 'host-crown', '👑');
+        crown.title = 'Anfitrión';
+        chip.appendChild(crown);
+      }
+      return chip;
+    });
+    this.els.lobbyPlayers.replaceChildren(...chips);
+
+    const host = this.isHost();
+    const catOptions = [
+      { id: 'all', name: '¡De todo un poco!', emoji: '🎲', description: 'Mezcla todas las categorías' },
+      ...Object.values(this.state.meta.categories)
+    ];
+
+    const catButtons = catOptions.map((cat) => {
+      const btn = createEl('button', `cat-btn ${room.settings.category === cat.id ? 'active' : ''}`);
+      btn.type = 'button';
+      btn.append(
+        createEl('span', 'cat-title', `${cat.emoji} ${cat.name}`),
+        createEl('span', 'cat-desc', cat.description)
+      );
+      if (host) {
+        btn.addEventListener('click', () => this.socket.emit('room:updateSettings', { category: cat.id }));
+      }
+      return btn;
+    });
+    this.els.categorySelector.replaceChildren(...catButtons);
+
+    this.els.roundsSelector.querySelectorAll('.pill-btn').forEach((btn) => {
+      const val = Number(btn.dataset.rounds);
+      btn.classList.toggle('active', room.settings.totalRounds === val);
+      btn.disabled = !host;
+    });
+
+    this.els.lobbyHostControls.classList.toggle('hidden', !host);
+    this.els.lobbyGuestWait.classList.toggle('hidden', host);
+    this.els.btnStartGame.disabled = room.players.length < 2;
+  }
+
+  renderVoting(room) {
+    const host = this.isHost();
+    const q = room.currentQuestion;
+    const catInfo = this.state.meta.categories[q?.category] || { emoji: '🎲', name: 'Criollo' };
+
+    this.els.votingRoundBadge.textContent = `Ronda ${room.currentRound} de ${room.totalRounds}`;
+    this.els.votingCategoryBadge.textContent = `${catInfo.emoji} ${catInfo.name}`;
+    this.els.votingQuestionText.textContent = q?.text || '';
+
+    const total = room.players.filter((p) => p.connected !== false).length || room.players.length;
+    const pct = total > 0 ? Math.round((room.votedCount / total) * 100) : 0;
+    this.els.voteProgressFill.style.width = `${pct}%`;
+    this.els.voteProgressLabel.textContent = `${room.votedCount} de ${total} panas ya votaron`;
+
+    const me = room.players.find((p) => p.id === this.state.playerId);
+    const doubleUsed = Boolean(me?.usedDouble ?? this.state.powerups.doubleUsed);
+    const shieldUsed = Boolean(me?.usedShield ?? me?.hasShield ?? this.state.powerups.shieldUsed);
+
+    this.els.btnPowerDouble.disabled = doubleUsed;
+    this.els.btnPowerDouble.classList.toggle('is-active', this.state.powerups.doubleArmed);
+    this.els.btnPowerShield.disabled = shieldUsed;
+    this.els.btnPowerShield.classList.toggle('is-active', this.state.powerups.shieldArmed || Boolean(me?.hasShield));
+
+    this.els.votingPromptTitle.textContent = me?.hasVoted
+      ? '¡Voto listo! Puedes cambiarlo antes de que cierren:'
+      : '¿Por quién votas?';
+
+    const voteButtons = room.players.map((p) => {
+      const btn = createEl('button', `vote-btn ${this.state.selectedVoteId === p.id ? 'selected' : ''}`);
+      btn.type = 'button';
+      const left = createEl('span', 'left');
+      left.append(createEl('span', 'emo', p.avatar?.emoji || '🫓'), createEl('span', '', p.id === this.state.playerId ? `${p.name} (Yo)` : p.name));
+      const status = this.state.selectedVoteId === p.id
+        ? (this.state.powerups.doubleArmed ? '⚡ Elegido x2' : '✅ Elegido')
+        : 'Votar';
+      btn.append(left, createEl('span', 'muted-label', status));
+      btn.addEventListener('click', () => {
+        this.state.selectedVoteId = p.id;
+        const weight = this.state.powerups.doubleArmed ? 2 : 1;
+        if (this.state.powerups.doubleArmed) {
+          this.state.powerups.doubleArmed = false;
+          this.state.powerups.doubleUsed = true;
+        }
+        this.audio.playVote();
+        this.socket.emit('game:vote', { targetId: p.id, weight });
+        this.renderVoting(this.state.room);
+      });
+      return btn;
+    });
+    this.els.votingPlayers.replaceChildren(...voteButtons);
+
+    this.els.votingHostControls.classList.toggle('hidden', !host);
+  }
+
+  renderResults(room) {
+    clearInterval(this.state.roundTimerId);
+    this.audio.playVerdict();
+
+    const res = room.lastResults;
+    if (!res) return;
+
+    const regionPack = REGION_QUIPS[this.state.region] || REGION_QUIPS.general;
+    const totalVotes = res.voteDetails.length;
+    this.els.resultsWinnerBox.replaceChildren();
+
+    const title = createEl('div', 'winner-title');
+    const sub = createEl('div', 'winner-sub');
+
+    if (res.maxVotes === 0 || res.winners.length === 0 || totalVotes === 0) {
+      title.textContent = this.phrases.pick('none');
+      sub.textContent = '0 votos registrados en esta ronda.';
+    } else if (res.winners.length === 1) {
+      const w = res.winners[0];
+      const secondVotes = res.breakdown[1]?.votes || 0;
+      const isLandslide = totalVotes >= 2 && (w.votes === totalVotes || w.votes / totalVotes >= 0.65);
+      const isClose = !isLandslide && w.votes - secondVotes === 1 && secondVotes > 0;
+      const isHeavyMock = w.votes >= 2 && w.votes / totalVotes >= 0.5;
+      const votedSelf = res.voteDetails.some((v) => v.voterName === w.name && v.targetName === w.name);
+
+      if (isHeavyMock) {
+        const burroStage = createEl('div', 'burro-stage');
+        const bubble = createEl('div', 'burro-bubble', regionPack.heavy[Math.floor(Math.random() * regionPack.heavy.length)]);
+        const actor = createEl('div', 'burro-actor');
+        actor.append(
+          createEl('span', 'burro-emoji', '🫏'),
+          createEl('span', 'burro-laugh l1', '😂'),
+          createEl('span', 'burro-laugh l2', '🤣')
+        );
+        burroStage.append(bubble, actor);
+        this.els.resultsWinnerBox.appendChild(burroStage);
+      }
+
+      let contextKey = 'single';
+      if (votedSelf && Math.random() < 0.45) contextKey = 'selfVote';
+      else if (isHeavyMock && Math.random() < 0.55) contextKey = 'heavyMock';
+      else if (isLandslide) contextKey = 'landslide';
+      else if (isClose) contextKey = 'close';
+
+      title.textContent = `${w.avatar?.emoji || '🔥'} ${this.phrases.pick(contextKey, w.name)}${regionPack.suffix}`;
+      const pct = Math.round((w.votes / totalVotes) * 100);
+      sub.textContent = isLandslide
+        ? `¡Goleada! ${w.votes} de ${totalVotes} votos (${pct}%)`
+        : `Recibió ${w.votes} de ${totalVotes} ${totalVotes === 1 ? 'voto' : 'votos'} (${pct}%)`;
+    } else {
+      const names = res.winners.map((w) => `${w.avatar?.emoji || ''} ${w.name}`).join(' y ');
+      const tieKey = res.winners.length >= 3 ? 'multiTie' : 'tie';
+      title.textContent = `${this.phrases.pick(tieKey)}${regionPack.suffix}`;
+      sub.textContent = `${names} empataron con ${res.maxVotes} votos c/u`;
+    }
+
+    this.els.resultsWinnerBox.append(title, sub);
+    const customTag = room.currentQuestion?.category === 'custom' ? ' · 🃏 Carta anónima' : '';
+    this.els.resultsQuestionRecap.textContent = `${room.currentQuestion?.text || ''}${customTag}`;
+
+    const barDenom = totalVotes || 1;
+    const bars = res.breakdown.map((item) => {
+      const row = createEl('div', 'bar-row');
+      const top = createEl('div', 'bar-row-top');
+      top.append(createEl('span', '', `${item.avatar?.emoji || ''} ${item.name}`), createEl('span', '', `${item.votes} votos`));
+      const track = createEl('div', 'bar-track');
+      const fill = createEl('div', 'bar-fill');
+      fill.style.width = `${Math.round((item.votes / barDenom) * 100)}%`;
+      track.appendChild(fill);
+      row.append(top, track);
+      return row;
+    });
+    this.els.resultsBars.replaceChildren(...bars);
+
+    if (!res.voteDetails.length) {
+      this.els.resultsChisme.replaceChildren(createEl('div', 'chisme-item', 'No hubo votos que chismear.'));
+    } else {
+      const items = res.voteDetails.map((v) => {
+        const x2Tag = v.weight === 2 ? ' ⚡(x2)' : '';
+        const autoTag = v.autoVoted ? ' 💤(auto)' : '';
+        return createEl('div', 'chisme-item', `${v.voterAvatar?.emoji || ''} ${v.voterName} señaló a ${v.targetAvatar?.emoji || ''} ${v.targetName}${x2Tag}${autoTag}`);
+      });
+      this.els.resultsChisme.replaceChildren(...items);
+    }
+
+    const host = this.isHost();
+    const isLast = room.currentRound >= room.totalRounds;
+    this.els.btnNextRound.textContent = isLast ? '🏆 Ver podio final' : 'Siguiente carta ➡️';
+    this.els.resultsHostControls.classList.toggle('hidden', !host);
+    this.els.resultsGuestWait.classList.toggle('hidden', host);
+  }
+
+  renderPodium(room) {
+    clearInterval(this.state.roundTimerId);
+    const sorted = [...room.players].sort((a, b) => b.score - a.score);
+    const medals = ['🥇', '🥈', '🥉'];
+
+    if (sorted.length) {
+      const top = sorted[0];
+      const last = sorted[sorted.length - 1];
+      this.els.podiumBadges.replaceChildren(
+        createEl('span', 'award-chip', `🔥 Culpable profesional: ${top.name}`),
+        createEl('span', 'award-chip', `🛡️ El intocable: ${last.name}`)
+      );
+    } else {
+      this.els.podiumBadges.replaceChildren();
+    }
+
+    const rows = sorted.map((p, idx) => {
+      const row = createEl('div', `podium-row ${idx === 0 ? 'first' : ''}`);
+      const left = createEl('div', 'podium-left');
+      left.append(
+        createEl('span', '', medals[idx] || `#${idx + 1}`),
+        createEl('span', '', p.avatar?.emoji || '🫓'),
+        createEl('span', '', p.name)
+      );
+      row.append(left, createEl('span', 'podium-score', `${p.score} pts`));
+      return row;
+    });
+    this.els.podiumList.replaceChildren(...rows);
+
+    const host = this.isHost();
+    this.els.podiumHostControls.classList.toggle('hidden', !host);
+    this.els.podiumGuestWait.classList.toggle('hidden', host);
+  }
+
+  openLegalModal(docKey) {
+    const doc = LEGAL_DOCS[docKey];
+    if (!doc) return;
+    this.els.legalModalTitle.textContent = doc.title;
+    const nodes = doc.sections.flatMap((s) => [createEl('h4', '', s.heading), createEl('p', '', s.body)]);
+    this.els.legalModalBody.replaceChildren(...nodes);
+    this.els.legalModal.classList.remove('hidden');
+  }
+
+  bindEvents() {
+    const unlockAudio = () => {
+      const ctx = this.audio.ensureContext();
+      if (ctx?.state === 'suspended') ctx.resume().catch(() => {});
+      if (this.audio.musicEnabled && !document.hidden) this.audio.startMusic();
+    };
+    ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => {
+      window.addEventListener(ev, unlockAudio, { passive: true });
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.audio.stopMusic();
+      else if (this.audio.musicEnabled) this.audio.startMusic();
+    });
+
+    this.els.btnToggleMusic?.addEventListener('click', () => {
+      const on = this.audio.toggleMusic();
+      this.syncAudioButtons();
+      this.showToast(on ? 'Música criolla activada 🎵' : 'Música de fondo apagada');
+    });
+
+    this.els.btnToggleSound?.addEventListener('click', () => {
+      const on = this.audio.toggleSound();
+      this.syncAudioButtons();
+      this.showToast(on ? 'Efectos de sonido activados 🔊' : 'Efectos silenciados 🔇');
+    });
+
+    this.els.btnOpenTutorial?.addEventListener('click', () => this.tutorial.open(true));
+
+    document.querySelectorAll('.react-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const now = Date.now();
+        if (now - this.state.lastReactAt < 450) return;
+        this.state.lastReactAt = now;
+
+        const emoji = btn.dataset.react;
+        if (!this.state.room?.code) {
+          const myName = this.els.playerName.value.trim() || 'Tú';
+          this.spawnFloatingReaction(emoji, myName, this.state.selectedAvatar?.emoji || '');
+          return;
+        }
+        this.socket.emit('game:react', { emoji });
+      });
+    });
+
+    this.socket.on('game:react', ({ emoji, playerName, avatar }) => {
+      if (!emoji) return;
+      this.spawnFloatingReaction(emoji, playerName || '', avatar || '');
+      if (playerName) this.showToast(`${avatar ? `${avatar} ` : ''}${playerName} lanzó ${emoji}`);
+    });
+
+    this.socket.on('connect', () => {
+      const saved = this.storage.readJson(STORAGE_KEYS.session);
+      if (saved?.code && saved?.sessionToken && (!this.state.room || this.state.room.code !== saved.code)) {
+        this.attemptSessionReconnect(saved);
+      }
+      if (this.audio.musicEnabled) this.audio.startMusic();
+    });
+
+    this.els.regionSelector?.querySelectorAll('.pill-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.state.region = btn.dataset.region;
+        this.storage.writeFlag(STORAGE_KEYS.region, this.state.region);
+        this.syncRegionButtons();
+        this.showToast(`Toque regional: ${btn.textContent}`);
+      });
+    });
+
+    this.els.btnAddCustomCard?.addEventListener('click', () => {
+      const text = this.els.customCardInput.value.trim();
+      if (text.length < 8) {
+        this.showToast('Escribe una carta un poquito más larga.');
+        return;
+      }
+      this.state.customCards.push(text);
+      this.els.customCardsCount.textContent = String(this.state.customCards.length);
+      this.els.customCardInput.value = '';
+      this.socket.emit('room:addCustomCard', { text });
+      this.showToast('¡Carta anónima añadida al mazo! 🃏');
+    });
+
+    this.els.btnPowerDouble?.addEventListener('click', () => {
+      if (this.state.powerups.doubleUsed) return;
+      this.state.powerups.doubleArmed = !this.state.powerups.doubleArmed;
+      this.showToast(this.state.powerups.doubleArmed ? '⚡ Doble rayada armada para este voto' : 'Doble rayada cancelada');
+      if (this.state.room) this.renderVoting(this.state.room);
+    });
+
+    this.els.btnPowerShield?.addEventListener('click', () => {
+      if (this.state.powerups.shieldUsed) return;
+      this.state.powerups.shieldArmed = true;
+      this.state.powerups.shieldUsed = true;
+      this.socket.emit('game:useShield');
+      this.showToast('🛡️ Escudo activado para esta ronda');
+      if (this.state.room) this.renderVoting(this.state.room);
+    });
+
+    this.els.btnShareRoundCard?.addEventListener('click', () => {
+      this.exporter.download('ronda', this.state.room);
+      this.showToast('¡Tarjeta descargada! Súbela a tu Estado 📸');
+    });
+
+    this.els.btnSharePodiumCard?.addEventListener('click', () => {
+      this.exporter.download('podium', this.state.room);
+      this.showToast('¡Tarjeta descargada! Súbela a tu Estado 📸');
+    });
+
+    this.els.btnCreateRoom.addEventListener('click', () => {
+      if (this.audio.musicEnabled) this.audio.startMusic();
+      const name = this.getEffectivePlayerName();
+      this.socket.emit('room:create', { name, avatar: this.state.selectedAvatar }, (res) => {
+        if (!res?.ok) return this.showToast(res?.error || 'No se pudo crear la sala.');
+        this.state.playerId = res.playerId;
+        this.state.sessionToken = res.sessionToken;
+        this.state.powerups = { doubleUsed: false, doubleArmed: false, shieldUsed: false, shieldArmed: false };
+        this.saveSession({
+          code: res.code,
+          playerId: res.playerId,
+          name: res.name,
+          avatar: res.avatar,
+          sessionToken: res.sessionToken
+        });
+      });
+    });
+
+    this.els.btnJoinRoom.addEventListener('click', () => {
+      if (this.audio.musicEnabled) this.audio.startMusic();
+      const name = this.getEffectivePlayerName();
+      const code = this.els.roomCodeInput.value.trim().toUpperCase();
+      const saved = this.storage.readJson(STORAGE_KEYS.session);
+      const sameRoom = saved?.code === code;
+      this.socket.emit('room:join', {
+        code,
+        name,
+        avatar: this.state.selectedAvatar,
+        playerId: sameRoom ? saved.playerId : null,
+        sessionToken: sameRoom ? saved.sessionToken : null
+      }, (res) => {
+        if (!res?.ok) return this.showToast(res?.error || 'No se pudo entrar a la sala.');
+        this.state.playerId = res.playerId;
+        this.state.sessionToken = res.sessionToken;
+        this.state.powerups = {
+          doubleUsed: Boolean(res.usedDouble),
+          doubleArmed: false,
+          shieldUsed: Boolean(res.usedShield ?? res.hasShield),
+          shieldArmed: Boolean(res.hasShield)
+        };
+        this.state.selectedVoteId = res.votedTargetId || null;
+        this.saveSession({
+          code: res.code,
+          playerId: res.playerId,
+          name: res.name,
+          avatar: res.avatar,
+          sessionToken: res.sessionToken
+        });
+      });
+    });
+
+    this.els.btnCopyLink.addEventListener('click', async () => {
+      if (!this.state.room) return;
+      const url = `${window.location.origin}/?sala=${encodeURIComponent(this.state.room.code)}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        this.showToast('¡Link copiado! Mándalo por WhatsApp 🔥');
+      } catch {
+        this.showToast(`Código: ${this.state.room.code}`);
+      }
+    });
+
+    this.els.roundsSelector.querySelectorAll('.pill-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!this.isHost()) return;
+        this.socket.emit('room:updateSettings', { totalRounds: Number(btn.dataset.rounds) });
+      });
+    });
+
+    this.els.btnStartGame.addEventListener('click', () => {
+      this.state.powerups = { doubleUsed: false, doubleArmed: false, shieldUsed: false, shieldArmed: false };
+      this.state.selectedVoteId = null;
+      this.socket.emit('game:start', {}, (res) => {
+        if (res && !res.ok) this.showToast(res.error);
+      });
+    });
+
+    this.els.btnForceReveal.addEventListener('click', () => this.socket.emit('game:forceReveal'));
+    this.els.btnNextRound.addEventListener('click', () => this.socket.emit('game:nextRound'));
+    this.els.btnPlayAgain.addEventListener('click', () => {
+      this.state.powerups = { doubleUsed: false, doubleArmed: false, shieldUsed: false, shieldArmed: false };
+      this.state.selectedVoteId = null;
+      this.socket.emit('game:playAgain');
+    });
+
+    this.els.btnLeaveRoom.addEventListener('click', () => {
+      clearInterval(this.state.roundTimerId);
+      this.socket.emit('room:leave', {}, () => {
+        this.clearSession();
+        this.state.room = null;
+        this.state.playerId = null;
+        this.state.sessionToken = null;
+        this.state.selectedVoteId = null;
+        this.els.topbarActions.classList.add('hidden');
+        this.showScreen('home');
+      });
+    });
+
+    this.socket.on('room:state', (room) => {
+      const prevRound = this.state.room?.currentRound;
+      const prevPhase = this.state.room?.phase;
+      this.state.room = room;
+
+      if (room.phase === 'voting' && (prevRound !== room.currentRound || prevPhase !== 'voting')) {
+        this.state.selectedVoteId = null;
+        this.state.powerups.doubleArmed = false;
+        this.state.powerups.shieldArmed = false;
+      }
+
+      const me = room.players.find((p) => p.id === this.state.playerId);
+      if (me) {
+        this.state.powerups.doubleUsed = Boolean(me.usedDouble);
+        this.state.powerups.shieldUsed = Boolean(me.usedShield ?? me.hasShield);
+      }
+
+      this.els.topbarActions.classList.remove('hidden');
+      this.els.roomPillCode.textContent = room.code;
+      this.showScreen(room.phase);
+
+      if (room.phase === 'lobby') this.renderLobby(room);
+      else if (room.phase === 'voting') {
+        this.syncRoundTimer(room);
+        this.renderVoting(room);
+      } else if (room.phase === 'results') this.renderResults(room);
+      else if (room.phase === 'podium') this.renderPodium(room);
+    });
+
+    document.querySelectorAll('[data-legal]').forEach((btn) => {
+      btn.addEventListener('click', () => this.openLegalModal(btn.dataset.legal));
+    });
+    this.els.btnCloseLegal?.addEventListener('click', () => this.els.legalModal.classList.add('hidden'));
+    this.els.legalModal?.addEventListener('click', (e) => {
+      if (e.target === this.els.legalModal) this.els.legalModal.classList.add('hidden');
+    });
+
+    if (!this.storage.readFlag(STORAGE_KEYS.cookieNotice)) this.els.cookieBanner?.classList.remove('hidden');
+    this.els.btnCookieAccept?.addEventListener('click', () => {
+      this.storage.writeFlag(STORAGE_KEYS.cookieNotice, '1');
+      this.els.cookieBanner?.classList.add('hidden');
+    });
+  }
+
+  async init() {
+    this.syncAudioButtons();
+    try {
+      const res = await fetch('/api/meta', { cache: 'no-store' });
+      if (res.ok) this.state.meta = await res.json();
+    } catch {
+      this.showToast('No se pudo cargar la metadata inicial.');
+    }
+
+    const saved = this.storage.readJson(STORAGE_KEYS.session);
+    this.state.selectedAvatar = saved?.avatar || this.state.meta.avatars[0];
+    if (saved?.name && this.els.playerName && !this.els.playerName.value) this.els.playerName.value = saved.name;
+
+    this.renderAvatarPicker();
+    this.syncRegionButtons();
+
+    const params = new URLSearchParams(window.location.search);
+    const sala = params.get('sala');
+    if (sala) this.els.roomCodeInput.value = sala.toUpperCase();
+
+    if (saved?.code && saved?.sessionToken) {
+      if (this.socket.connected) this.attemptSessionReconnect(saved);
+      else this.socket.once('connect', () => this.attemptSessionReconnect(this.storage.readJson(STORAGE_KEYS.session)));
+    }
+
+    this.intro.run();
+  }
 }
 
-function openTutorialModal(startDirectlyInSteps = false) {
-  tutorialStepIndex = 0;
-  tutorialPromptView.classList.toggle('hidden', startDirectlyInSteps);
-  tutorialStepsView.classList.toggle('hidden', !startDirectlyInSteps);
-  if (startDirectlyInSteps) renderTutorialStep();
-  tutorialModal.classList.remove('hidden');
-}
-
-function closeTutorialModal() {
-  if (tutorialDontShow?.checked) {
-    try { localStorage.setItem(TUTORIAL_SKIP_KEY, '1'); } catch {}
-  }
-  tutorialModal.classList.add('hidden');
-}
-
-btnOpenTutorialSteps?.addEventListener('click', () => {
-  tutorialPromptView.classList.add('hidden');
-  tutorialStepsView.classList.remove('hidden');
-  renderTutorialStep();
-});
-btnSkipTutorial?.addEventListener('click', closeTutorialModal);
-btnCloseTutorial?.addEventListener('click', closeTutorialModal);
-tutorialModal?.addEventListener('click', (e) => { if (e.target === tutorialModal) closeTutorialModal(); });
-els.btnOpenTutorial?.addEventListener('click', () => openTutorialModal(true));
-
-btnPrevTutorial?.addEventListener('click', () => {
-  if (tutorialStepIndex > 0) {
-    tutorialStepIndex -= 1;
-    renderTutorialStep();
-  }
-});
-
-btnNextTutorial?.addEventListener('click', () => {
-  if (tutorialStepIndex < TUTORIAL_STEPS.length - 1) {
-    tutorialStepIndex += 1;
-    renderTutorialStep();
-  } else {
-    closeTutorialModal();
-  }
-});
-
-// Legal & Cookies
-const LEGAL_DOCS = {
-  terms: {
-    title: 'Términos y Condiciones',
-    sections: [
-      { heading: '1. Titularidad', body: '¿Quién se lanza esa? es una aplicación web recreativa desarrollada para Sandbox Agency.' },
-      { heading: '2. Edad recomendada', body: 'Las categorías Rumba y Sin Filtro se recomiendan para mayores de 18 años.' }
-    ]
-  },
-  privacy: {
-    title: 'Política de Privacidad',
-    sections: [
-      { heading: '1. Datos mínimos', body: 'Solo se usa apodo, ficha e identificador temporal de sesión para sincronizar la mesa.' }
-    ]
-  },
-  cookies: {
-    title: 'Política de Cookies y Almacenamiento',
-    sections: [
-      { heading: '1. Almacenamiento esencial', body: 'Usamos almacenamiento local para reconexión temporal, preferencias de audio/música, región y aviso de privacidad.' }
-    ]
-  }
-};
-
-const legalModal = document.getElementById('legal-modal');
-const legalModalTitle = document.getElementById('legal-modal-title');
-const legalModalBody = document.getElementById('legal-modal-body');
-const btnCloseLegal = document.getElementById('btn-close-legal');
-const cookieBanner = document.getElementById('cookie-banner');
-const btnCookieAccept = document.getElementById('btn-cookie-accept');
-
-function openLegalModal(docKey) {
-  const doc = LEGAL_DOCS[docKey];
-  if (!doc) return;
-  legalModalTitle.textContent = doc.title;
-  legalModalBody.innerHTML = doc.sections.map((s) => `<h4>${s.heading}</h4><p>${s.body}</p>`).join('');
-  legalModal.classList.remove('hidden');
-}
-
-document.querySelectorAll('[data-legal]').forEach((btn) => btn.addEventListener('click', () => openLegalModal(btn.dataset.legal)));
-btnCloseLegal?.addEventListener('click', () => legalModal.classList.add('hidden'));
-legalModal?.addEventListener('click', (e) => { if (e.target === legalModal) legalModal.classList.add('hidden'); });
-
-const COOKIE_KEY = 'qle_cookie_notice_ok';
-if (!localStorage.getItem(COOKIE_KEY)) cookieBanner?.classList.remove('hidden');
-btnCookieAccept?.addEventListener('click', () => {
-  localStorage.setItem(COOKIE_KEY, '1');
-  cookieBanner?.classList.add('hidden');
-});
-
-const vzlaIntro = document.getElementById('vzla-intro');
-const introQuip = document.getElementById('intro-quip');
-const introMeterFill = document.getElementById('intro-meter-fill');
-const btnSkipIntro = document.getElementById('btn-skip-intro');
-
-const INTRO_QUIPS = [
-  'Calentando el budare y armando el chisme…',
-  'Verificando si alguien trajo efectivo o puro Pago Móvil…',
-  'Afilando los tequeños para rayar al grupo…',
-  '¡Listo, mi pana! Ya se prendió esta vaina.'
-];
-
-let introDismissed = false;
-let introTimers = [];
-
-function maybeOfferTutorialAfterIntro() {
-  let skip = false;
-  try { skip = localStorage.getItem(TUTORIAL_SKIP_KEY) === '1'; } catch {}
-  if (!skip) openTutorialModal(false);
-}
-
-function dismissVzlaIntro() {
-  if (introDismissed || !vzlaIntro) return;
-  introDismissed = true;
-  try { sessionStorage.setItem(INTRO_SEEN_KEY, '1'); } catch {}
-  introTimers.forEach((id) => clearTimeout(id));
-  introTimers = [];
-  vzlaIntro.classList.add('is-leaving');
-  setTimeout(() => {
-    vzlaIntro.remove();
-    maybeOfferTutorialAfterIntro();
-  }, 500);
-}
-
-function runVzlaIntro() {
-  if (!vzlaIntro) {
-    maybeOfferTutorialAfterIntro();
-    return;
-  }
-  let seen = false;
-  try { seen = sessionStorage.getItem(INTRO_SEEN_KEY) === '1'; } catch {}
-  if (seen || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-    vzlaIntro.remove();
-    maybeOfferTutorialAfterIntro();
-    return;
-  }
-  requestAnimationFrame(() => { if (introMeterFill) introMeterFill.style.width = '35%'; });
-  introTimers.push(
-    setTimeout(() => { if (introQuip) introQuip.textContent = INTRO_QUIPS[1]; if (introMeterFill) introMeterFill.style.width = '68%'; }, 850),
-    setTimeout(() => { if (introQuip) introQuip.textContent = INTRO_QUIPS[2]; if (introMeterFill) introMeterFill.style.width = '92%'; }, 1750),
-    setTimeout(() => { if (introQuip) introQuip.textContent = INTRO_QUIPS[3]; if (introMeterFill) introMeterFill.style.width = '100%'; }, 2450),
-    setTimeout(() => dismissVzlaIntro(), 3050)
-  );
-}
-
-btnSkipIntro?.addEventListener('click', dismissVzlaIntro);
-
-initMeta();
-runVzlaIntro();
+const app = new GameApp();
+app.init();

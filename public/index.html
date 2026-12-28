@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>¿Quién se lanza esa? — Juego Criollo Multijugador</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -10,7 +10,6 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <!-- INTRO / SPLASH CRIOLLO -->
   <div id="vzla-intro" class="vzla-intro" role="dialog" aria-modal="true" aria-label="Bienvenida criolla">
     <button id="btn-skip-intro" type="button" class="intro-skip">Saltar →</button>
 
@@ -51,7 +50,6 @@
     </div>
   </div>
 
-  <!-- MINI TUTORIAL OPCIONAL POST-INTRO -->
   <div id="tutorial-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
     <div class="modal-card tutorial-card">
       <div class="modal-header">
@@ -85,7 +83,6 @@
     </div>
   </div>
 
-  <!-- CONTENEDOR DE REACCIONES FLOTANTES -->
   <div id="reaction-layer" class="reaction-layer" aria-hidden="true"></div>
 
   <div class="vzla-backdrop" aria-hidden="true">
@@ -112,30 +109,21 @@
         <h1>¿Quién se lanza esa?</h1>
       </div>
       <div class="topbar-right">
-        <button id="btn-open-tutorial" type="button" class="btn-icon" title="Cómo se juega" aria-label="Cómo se juega">
-          ❓
-        </button>
-        <button id="btn-toggle-music" type="button" class="btn-icon" title="Música criolla de fondo" aria-pressed="false">
-          🔇
-        </button>
-        <button id="btn-toggle-sound" type="button" class="btn-icon" title="Activar o silenciar efectos de sonido" aria-pressed="true">
-          🔊
-        </button>
+        <button id="btn-open-tutorial" type="button" class="btn-icon" title="Cómo se juega" aria-label="Cómo se juega">❓</button>
+        <button id="btn-toggle-music" type="button" class="btn-icon" title="Música criolla de fondo" aria-pressed="false">🔇</button>
+        <button id="btn-toggle-sound" type="button" class="btn-icon" title="Activar o silenciar efectos de sonido" aria-pressed="true">🔊</button>
         <div id="topbar-actions" class="topbar-actions hidden">
           <div id="room-pill" class="room-pill">
             <span class="dot"></span>
             <span id="room-pill-code"></span>
           </div>
-          <button id="btn-leave-room" type="button" class="btn-leave" title="Salir de la sala">
-            ← Salir
-          </button>
+          <button id="btn-leave-room" type="button" class="btn-leave" title="Salir de la sala">← Salir</button>
         </div>
       </div>
     </header>
 
     <div id="toast" class="toast hidden" role="status"></div>
 
-    <!-- SCREEN 1: HOME -->
     <section id="screen-home" class="screen active">
       <div class="card hero-card">
         <div class="card-ribbon">EDICIÓN EN VIVO · SALAS PRIVADAS</div>
@@ -152,9 +140,7 @@
         </div>
 
         <div class="actions-stack">
-          <button id="btn-create-room" class="btn btn-primary btn-lg">
-            🔥 Crear sala nueva
-          </button>
+          <button id="btn-create-room" class="btn btn-primary btn-lg">🔥 Crear sala nueva</button>
 
           <div class="divider"><span>o métete con un código</span></div>
 
@@ -166,7 +152,6 @@
       </div>
     </section>
 
-    <!-- SCREEN 2: LOBBY -->
     <section id="screen-lobby" class="screen">
       <div class="card">
         <div class="lobby-header">
@@ -225,13 +210,10 @@
         <div id="lobby-host-controls" class="actions-stack hidden">
           <button id="btn-start-game" class="btn btn-primary btn-lg">🚀 ¡Reparte las cartas!</button>
         </div>
-        <div id="lobby-guest-wait" class="wait-banner hidden">
-          Esperando a que el anfitrión reparta las cartas... ⏳
-        </div>
+        <div id="lobby-guest-wait" class="wait-banner hidden">Esperando a que el anfitrión reparta las cartas... ⏳</div>
       </div>
     </section>
 
-    <!-- SCREEN 3: VOTING -->
     <section id="screen-voting" class="screen">
       <div class="card playing-card">
         <div class="card-corner top-left">★</div>
@@ -277,7 +259,6 @@
       </div>
     </section>
 
-    <!-- SCREEN 4: RESULTS -->
     <section id="screen-results" class="screen">
       <div class="card results-hero">
         <span class="badge">Veredicto de la mesa</span>
@@ -303,20 +284,15 @@
       </div>
 
       <div class="actions-stack">
-        <button id="btn-share-round-card" type="button" class="btn btn-secondary">
-          📸 Descargar tarjeta para WhatsApp / Stories
-        </button>
+        <button id="btn-share-round-card" type="button" class="btn btn-secondary">📸 Descargar tarjeta para WhatsApp / Stories</button>
       </div>
 
       <div id="results-host-controls" class="actions-stack hidden">
         <button id="btn-next-round" class="btn btn-primary btn-lg">Siguiente carta ➡️</button>
       </div>
-      <div id="results-guest-wait" class="wait-banner hidden">
-        Esperando al anfitrión para sacar la otra carta... ⏳
-      </div>
+      <div id="results-guest-wait" class="wait-banner hidden">Esperando al anfitrión para sacar la otra carta... ⏳</div>
     </section>
 
-    <!-- SCREEN 5: PODIUM -->
     <section id="screen-podium" class="screen">
       <div class="card podium-card">
         <span class="badge badge-accent">🏆 FIN DE LA PARTIDA</span>
@@ -326,17 +302,13 @@
       </div>
 
       <div class="actions-stack">
-        <button id="btn-share-podium-card" type="button" class="btn btn-secondary">
-          📸 Descargar podio para WhatsApp / Stories
-        </button>
+        <button id="btn-share-podium-card" type="button" class="btn btn-secondary">📸 Descargar podio para WhatsApp / Stories</button>
       </div>
 
       <div id="podium-host-controls" class="actions-stack hidden">
         <button id="btn-play-again" class="btn btn-primary btn-lg">🔄 Echar otra partida</button>
       </div>
-      <div id="podium-guest-wait" class="wait-banner hidden">
-        Esperando a ver si el anfitrión arma otra ronda... 🍻
-      </div>
+      <div id="podium-guest-wait" class="wait-banner hidden">Esperando a ver si el anfitrión arma otra ronda... 🍻</div>
     </section>
 
     <footer class="legal-footer">
@@ -352,7 +324,6 @@
     </footer>
   </main>
 
-  <!-- COOKIE / STORAGE BANNER -->
   <aside id="cookie-banner" class="cookie-banner hidden" role="dialog" aria-label="Aviso de cookies y privacidad">
     <p>
       Este sitio web usa cookies técnicas y almacenamiento esencial para mantener tu sesión de sala y recordar tu preferencia de privacidad. Sin publicidad ni rastreo comercial.
@@ -363,7 +334,6 @@
     </div>
   </aside>
 
-  <!-- LEGAL MODAL -->
   <div id="legal-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="legal-modal-title">
     <div class="modal-card">
       <div class="modal-header">
